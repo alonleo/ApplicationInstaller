@@ -1,6 +1,6 @@
 # Application Installer
 
-一个基于 **Tauri v2 + Vue 3 + Element Plus + Rust** 构建的跨平台桌面应用程序。支持多线程分段下载、SQLite 数据库持久化、数据库驱动的多语言国际化(i18n)、深色/浅色主题切换等完整功能。
+一个基于 **Tauri v2 + Vue 3 + Element Plus + Rust** 构建的跨平台桌面应用程序，支持 **Spring Boot 后端服务**。支持多线程分段下载、SQLite 本地数据库 + PostgreSQL 服务端数据库双存储、数据库驱动的多语言国际化(i18n)、深色/浅色主题切换等完整功能。
 
 ---
 
@@ -55,15 +55,17 @@
 - **语言管理** — 可对现有语言进行编辑或添加新的显示语言
 - **主题切换** — 深色 / 浅色 / 跟随系统
 - **窗口尺寸** — 可自定义初始窗口宽高（Tauri 桌面模式），下次启动自动应用
+- **服务端设置** — 配置服务端地址、启用/禁用服务端存储、测试连接、手动同步
 
-### 🎨 界面
+### 界面
 - **深色/浅色主题** — 深色/浅色主题切换，现代化 UI 设计
 - **Element Plus 组件库** — 统一的桌面级 UI 设计语言
 - **自定义标题栏** — 显示当前模块图标和名称，支持窗口控制（最小化 / 最大化 / 关闭）
+- **圆角窗口** — 应用窗口采用圆角设计，视觉更柔和
 - **侧边栏图标导航** — 68px 宽度，图标在上、文字在下居中导航
 - **浏览器模式** — 支持浏览器模式运行（部分功能降级，使用 localStorage 持久化）
 
-### 🌐 国际化 (i18n)
+### 国际化 (i18n)
 - **简体中文 (zh-CN)** — 默认语言
 - **English (en-US)** — 英语
 - **日本語 (ja-JP)** — 日语
@@ -71,9 +73,16 @@
 - 启动时自动跟随系统语言（中文系统默认中文，英文系统默认英文）
 - 切换语言即时生效，无需刷新
 
+### 退出确认
+- **智能检测** — 退出时自动检测是否有活跃下载任务
+- **用户选择** — 可选择暂停所有下载或清除所有下载后退出
+- **可配置** — 可在设置中关闭退出确认提示
+
 ---
 
 ## 技术栈
+
+### 桌面端
 
 | 层级 | 技术选型 | 说明 |
 |------|----------|------|
@@ -84,40 +93,52 @@
 | 桌面框架 | [Tauri v2](https://v2.tauri.app/) | 轻量级跨平台桌面框架 |
 | 后端语言 | [Rust](https://www.rust-lang.org/) | 高性能系统编程语言 |
 | HTTP 客户端 | [reqwest](https://docs.rs/reqwest/) | Rust HTTP 客户端（下载引擎） |
-| 数据库 | [SQLite](https://www.sqlite.org/) (via [rusqlite](https://github.com/rusqlite/rusqlite)) | 本地轻量级数据库 |
+| 本地数据库 | [SQLite](https://www.sqlite.org/) (via [rusqlite](https://github.com/rusqlite/rusqlite)) | 本地轻量级数据库 |
 | 构建工具 | [Vite](https://vitejs.dev/) | 前端构建工具 |
-| 窗口控制 | [@tauri-apps/api](https://v2.tauri.app/) | Tauri JavaScript API |
 
-### 前端依赖
+### 服务端
 
-| 包名 | 用途 |
+| 层级 | 技术选型 | 说明 |
+|------|----------|------|
+| 框架 | [Spring Boot 3.2](https://spring.io/projects/spring-boot) | Java Web 框架 |
+| Web 层 | [Spring MVC](https://docs.spring.io/spring-framework/reference/web/webmvc.html) | REST API |
+| ORM | [MyBatis Plus 3.5](https://baomidou.com/) | MyBatis 增强工具 |
+| 数据库 | [PostgreSQL](https://www.postgresql.org/) | 关系型数据库 |
+| 构建工具 | [Maven](https://maven.apache.org/) | Java 项目管理 |
+
+---
+
+## 存储架构
+
+### 双存储策略
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    数据存储策略                               │
+├─────────────────────────────────────────────────────────────┤
+│  临时数据（下载任务、安装记录）→ 始终使用本地 SQLite            │
+│  持久化数据（应用、分类、设置）→ 联网时同步到服务端 PostgreSQL  │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 网络检测与自动同步
+
+| 场景 | 行为 |
 |------|------|
-| `vue` | Vue 3 框架 |
-| `vue-router` | Vue 路由 |
-| `pinia` | 全局状态管理 |
-| `element-plus` | UI 组件库 |
-| `@element-plus/icons-vue` | Element Plus 图标库 |
-| `@tauri-apps/api` | Tauri JavaScript API |
-| `@tauri-apps/plugin-dialog` | Tauri 原生对话框插件 |
-| `@tauri-apps/plugin-shell` | Tauri Shell 插件 |
-| `xlsx` | XLSX 文件导入/导出 |
-| `uuid` | 唯一标识生成 |
-| `@vueuse/core` | Vue 实用工具库 |
+| 启动时联网 | 自动同步数据到服务端，使用 PostgreSQL |
+| 启动时离线 | 使用本地 SQLite |
+| 运行中恢复联网 | 自动触发同步，切换到服务端存储 |
+| 运行中断网 | 自动降级到本地 SQLite |
 
-### Rust 依赖
+### 数据流
 
-| 包名 | 用途 |
-|------|------|
-| `tauri` | Tauri 桌面框架 |
-| `reqwest` | HTTP 客户端（支持 Range 分段下载） |
-| `tokio` | 异步运行时 |
-| `rusqlite` | SQLite 数据库操作 |
-| `serde` / `serde_json` | 序列化/反序列化 |
-| `uuid` | 唯一标识生成 |
-| `chrono` | 日期时间处理 |
-| `futures-util` | 异步流处理 |
-| `log` / `env_logger` | 日志记录 |
-| `zip` | ZIP 压缩包解压（安装模块） |
+```
+在线模式: 前端 → dataService → API 调用 → 服务端 PostgreSQL
+                                         ↓
+                                    同步到本地 SQLite
+
+离线模式: 前端 → dataService → Tauri 命令 → 本地 SQLite
+```
 
 ---
 
@@ -125,27 +146,58 @@
 
 ### 环境要求
 
+**桌面端：**
 - [Node.js](https://nodejs.org/) >= 18
 - [Rust](https://www.rust-lang.org/tools/install) (用于 Tauri 后端构建)
 - Windows：需要 [Microsoft Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) 或 Visual Studio 的 C++ 工作负载
 
-### 安装依赖
+**服务端：**
+- [Java 17+](https://adoptium.net/)
+- [PostgreSQL 12+](https://www.postgresql.org/download/)
+- [Maven 3.6+](https://maven.apache.org/download.cgi)
+
+### 1. 启动服务端
 
 ```bash
-cd Application-Installer
-npm install
+# 创建数据库
+psql -U postgres -c "CREATE DATABASE appinstaller;"
+
+# 初始化数据库表结构
+psql -U postgres -d appinstaller -f server/src/main/resources/schema.sql
+
+# 进入服务端目录
+cd server
+
+# 修改数据库连接配置（可选）
+# 编辑 src/main/resources/application.yml
+
+# 启动服务端
+mvn spring-boot:run
 ```
 
-### 启动开发服务器
+服务端默认运行在 `http://localhost:8080/api`
+
+### 2. 启动桌面端
 
 ```bash
-# 启动前端开发服务器（浏览器模式，部分功能受限）
+# 安装依赖
+npm install
+
+# 启动开发服务器（浏览器模式，部分功能受限）
 npm run dev
 # 访问 http://localhost:1420/
 
 # 启动 Tauri 桌面应用（需要 Rust 环境）
 npm run tauri dev
 ```
+
+### 3. 配置连接
+
+1. 打开桌面应用
+2. 进入「设置」页面
+3. 在「服务端设置」中确认服务端地址（默认 `http://localhost:8080/api`）
+4. 点击「测试连接」验证服务端是否可用
+5. 开启「使用服务端存储」后，数据将自动同步到服务端
 
 ### 构建
 
@@ -156,6 +208,11 @@ npm run build
 # 构建 Tauri 桌面应用（安装包）
 npm run tauri build
 # 构建产物位于 src-tauri/target/release/bundle/
+
+# 构建服务端 JAR
+cd server
+mvn clean package
+# 构建产物位于 server/target/
 ```
 
 ---
@@ -163,91 +220,124 @@ npm run tauri build
 ## 项目结构
 
 ```
-project-root/
+Application-Installer/
 ├── src-tauri/                          # Tauri 后端（Rust）
 │   ├── src/
 │   │   ├── main.rs                    # 主入口
 │   │   ├── lib.rs                     # 库入口，注册 IPC 命令
 │   │   ├── commands/                  # Tauri IPC 命令
-│   │   │   ├── mod.rs                 # 命令模块导出
-│   │   │   ├── app.rs                 # 应用 CRUD IPC 命令
-│   │   │   ├── category.rs            # 分类管理 IPC 命令
-│   │   │   ├── download.rs            # 下载任务 IPC 命令
-│   │   │   ├── download_type.rs       # 下载类型管理 IPC 命令
-│   │   │   ├── install.rs             # 安装 IPC 命令
-│   │   │   ├── custom_language.rs     # 自定义语言 IPC 命令
-│   │   │   ├── settings.rs            # 设置读写命令
-│   │   │   ├── fs.rs                  # 文件读写命令
-│   │   │   └── log.rs                 # 日志查询命令
-│   │   ├── db/                        # SQLite 数据库操作
+│   │   │   ├── app.rs                 # 应用 CRUD
+│   │   │   ├── category.rs            # 分类管理
+│   │   │   ├── download.rs            # 下载任务
+│   │   │   ├── download_type.rs       # 下载类型管理
+│   │   │   ├── custom_language.rs     # 自定义语言
+│   │   │   ├── settings.rs            # 设置读写
+│   │   │   ├── fs.rs                  # 文件读写
+│   │   │   └── log.rs                 # 日志查询
+│   │   ├── db/                        # SQLite 数据库
 │   │   │   ├── mod.rs                 # 数据库初始化与 CRUD
-│   │   │   └── models.rs              # 数据模型定义
-│   │   ├── download/                  # 多线程下载模块
-│   │   │   └── mod.rs                 # DownloadManager 实现
+│   │   │   └── models.rs              # 数据模型
+│   │   ├── config/                    # 配置管理
+│   │   │   └── mod.rs                 # AppSettings 定义
+│   │   ├── download/                  # 多线程下载
+│   │   │   └── mod.rs                 # DownloadManager
 │   │   └── logger/                    # 日志模块
-│   │       └── mod.rs                 # 日志初始化与写入
-│   ├── icons/                         # 应用图标资源
 │   ├── capabilities/
 │   │   └── default.json               # Tauri v2 权限配置
-│   ├── Cargo.toml
-│   ├── build.rs
-│   └── tauri.conf.json
+│   ├── tauri.conf.json                # Tauri 配置
+│   └── Cargo.toml
+├── server/                             # Spring Boot 服务端
+│   ├── src/main/
+│   │   ├── java/com/appinstaller/
+│   │   │   ├── Application.java       # 启动类
+│   │   │   ├── config/                # 配置类
+│   │   │   │   ├── CorsConfig.java    # 跨域配置
+│   │   │   │   ├── MybatisPlusConfig.java  # MyBatis Plus 配置
+│   │   │   │   └── GlobalExceptionHandler.java  # 全局异常处理
+│   │   │   ├── entity/                # 实体类
+│   │   │   │   ├── App.java
+│   │   │   │   ├── Category.java
+│   │   │   │   ├── DownloadTask.java
+│   │   │   │   ├── Setting.java
+│   │   │   │   ├── Log.java
+│   │   │   │   ├── Installation.java
+│   │   │   │   ├── DownloadType.java
+│   │   │   │   └── CustomLanguage.java
+│   │   │   ├── mapper/                # MyBatis Plus Mapper
+│   │   │   ├── service/               # 业务逻辑层
+│   │   │   └── controller/            # REST API 控制器
+│   │   └── resources/
+│   │       ├── application.yml        # 配置文件
+│   │       └── schema.sql             # 数据库初始化脚本
+│   └── pom.xml
 ├── src/                                # Vue 3 前端
-│   ├── App.vue                        # 根组件（布局框架）
-│   ├── main.js                        # 入口文件
+│   ├── App.vue                        # 根组件
+│   ├── main.ts                        # 入口文件
 │   ├── components/                    # 全局组件
-│   │   ├── Sidebar.vue                # 侧边栏导航（68px）
-│   │   ├── TitleBar.vue               # 自定义标题栏
-│   │   ├── AppCard.vue                # 首页应用卡片组件
-│   │   ├── AppEditDialog.vue          # 应用编辑弹窗（可复用组件）
-│   │   ├── IconUploader.vue           # 图标上传组件
-│   │   ├── BatchDirSettingsDialog.vue # 批量目录设置弹窗
-│   │   ├── ConfigManageDialog.vue     # 配置管理弹窗（分类+下载类型）
-│   │   ├── LanguageManageDialog.vue   # 语言管理弹窗
-│   │   └── LanguageEditDialog.vue     # 语言编辑弹窗
+│   │   ├── Sidebar.vue                # 侧边栏导航
+│   │   ├── TitleBar.vue               # 自定义标题栏（含退出确认）
+│   │   ├── AppCard.vue                # 应用卡片
+│   │   ├── AppEditDialog.vue          # 应用编辑弹窗
+│   │   └── ...
 │   ├── views/                         # 页面视图
 │   │   ├── HomeView.vue               # 首页
-│   │   ├── DownloadView.vue           # 下载页面
-│   │   ├── InstallView.vue            # 安装页面
-│   │   ├── DataManageView.vue         # 数据管理页面
-│   │   ├── LogView.vue                # 日志页面
-│   │   └── SettingsView.vue           # 设置页面
-│   ├── router/
-│   │   └── index.js                   # 路由配置
+│   │   ├── OperationView.vue          # 下载/安装页面
+│   │   ├── DataManageView.vue         # 数据管理
+│   │   ├── LogView.vue                # 日志
+│   │   └── SettingsView.vue           # 设置（含服务端配置）
 │   ├── stores/                        # Pinia 状态管理
-│   │   ├── app.js                     # 应用数据状态
-│   │   ├── download.js                # 下载状态
-│   │   ├── category.js                # 分类状态
-│   │   ├── downloadType.js            # 下载类型状态
-│   │   ├── theme.js                   # 主题/语言状态（含所有语言数据）
-│   │   └── toast.js                   # Toast 通知状态
+│   │   ├── app.ts                     # 应用数据
+│   │   ├── download.ts                # 下载状态
+│   │   ├── category.ts                # 分类
+│   │   ├── theme.ts                   # 主题/语言/设置
+│   │   └── toast.ts                   # Toast 通知
 │   ├── utils/
-│   │   └── format.js                  # 工具函数（formatSize 等）
+│   │   ├── api.ts                     # HTTP API 客户端
+│   │   ├── dataService.ts             # 数据服务层（存储策略）
+│   │   └── format.ts                  # 工具函数
 │   └── router/
-│       └── index.js                   # 路由配置
-├── dist/                               # 前端构建产物
+│       └── index.ts                   # 路由配置
 ├── package.json
-├── vite.config.js
-├── vitest.config.js                    # 测试配置
-└── index.html
+└── vite.config.ts
 ```
 
 ---
 
-## 页面与路由
+## API 接口
 
-| 路由 | 页面 | 说明 |
-|------|------|------|
-| `/` | 首页 | 应用列表展示、搜索、分类筛选、批量操作、目录设置 |
-| `/downloads` | 下载 | 下载任务管理、进度跟踪、暂停/继续/取消/重试 |
-| `/install` | 安装 | 已下载应用的安装管理，支持批量/单个安装 |
-| `/data-manage` | 数据管理 | 应用 CRUD、数据导入/导出（JSON/XLSX）、模板下载、分类/类型管理 |
-| `/logs` | 日志 | 系统日志查看，按级别筛选，清空 |
-| `/settings` | 设置 | 全局配置管理（目录、下载、语言、主题、窗口尺寸） |
+### 服务端 REST API
 
-### 标题栏导航
-
-标题栏居中显示当前模块图标和模块名称，右侧提供窗口控制按钮（最小化/最大化/关闭），仅桌面模式可用。
+| 模块 | 路径 | 方法 | 说明 |
+|------|------|------|------|
+| 应用 | `/api/apps` | GET | 获取所有应用 |
+| 应用 | `/api/apps/{id}` | GET | 获取单个应用 |
+| 应用 | `/api/apps` | POST | 添加应用 |
+| 应用 | `/api/apps` | PUT | 更新应用 |
+| 应用 | `/api/apps/{id}` | DELETE | 删除应用 |
+| 应用 | `/api/apps/export` | POST | 导出应用 |
+| 应用 | `/api/apps/import` | POST | 导入应用 |
+| 分类 | `/api/categories` | GET | 获取所有分类 |
+| 分类 | `/api/categories` | POST | 添加分类 |
+| 分类 | `/api/categories` | PUT | 更新分类 |
+| 分类 | `/api/categories/{id}` | DELETE | 删除分类 |
+| 下载 | `/api/downloads/tasks` | GET | 获取下载任务 |
+| 下载 | `/api/downloads/start` | POST | 开始下载 |
+| 下载 | `/api/downloads/{taskId}/pause` | POST | 暂停下载 |
+| 下载 | `/api/downloads/{taskId}/resume` | POST | 继续下载 |
+| 下载 | `/api/downloads/{taskId}/cancel` | POST | 取消下载 |
+| 下载 | `/api/downloads/pause-all` | POST | 暂停所有下载 |
+| 下载 | `/api/downloads/cancel-all` | POST | 取消所有下载 |
+| 设置 | `/api/settings` | GET | 获取所有设置 |
+| 设置 | `/api/settings` | PUT | 更新设置 |
+| 日志 | `/api/logs` | GET | 获取日志 |
+| 日志 | `/api/logs` | DELETE | 清空日志 |
+| 语言 | `/api/languages` | GET | 获取所有语言 |
+| 语言 | `/api/languages` | POST | 保存语言 |
+| 语言 | `/api/languages/{code}` | DELETE | 删除语言 |
+| 类型 | `/api/download-types` | GET | 获取下载类型 |
+| 类型 | `/api/download-types` | POST | 添加下载类型 |
+| 类型 | `/api/download-types` | PUT | 更新下载类型 |
+| 类型 | `/api/download-types/{name}` | DELETE | 删除下载类型 |
 
 ---
 
@@ -272,138 +362,6 @@ project-root/
                                      └─ 下载完成
 ```
 
-### 多线程分段下载
-
-- **统一引擎** — 使用 `reqwest` 异步 HTTP 客户端，`futures-util::StreamExt` 流式处理
-- **HTTP Range 分片** — 根据文件大小和线程数计算分片边界，每个线程发送 `Range: bytes=start-end` 请求
-- **断点续传** — 恢复下载时检测已存在的 `.part` 文件，从已有大小处继续下载
-- **进度事件** — 定期通过 Tauri 事件系统（`download-progress`）推送分段汇总进度到前端
-- **队列管理** — 支持配置最大并发下载数量，任务排队等待
-
-### 下载线程数
-
-- 默认线程数从设置中读取（`download_threads`，范围 1~16）
-- 分段下载仅对 **大于 1MB** 且 **服务器支持 Range 请求** 的文件生效
-- 每个线程通过 HTTP `Range` 头请求文件的不同字节区间
-- 最终下载完成后合并所有 `.part` 分片文件
-
----
-
-## 数据库设计
-
-### 核心表结构
-
-#### apps 表 — 应用数据
-```sql
-CREATE TABLE IF NOT EXISTS apps (
-    id            TEXT    PRIMARY KEY,
-    name          TEXT    NOT NULL,
-    version       TEXT    NOT NULL,
-    download_url  TEXT    NOT NULL,
-    description   TEXT,
-    icon_url      TEXT,
-    file_size     INTEGER,
-    category      TEXT    DEFAULT 'other',
-    author        TEXT,
-    homepage_url  TEXT,
-    file_hash     TEXT,
-    silent_args   TEXT,
-    platform      TEXT    DEFAULT 'windows',
-    download_type TEXT,
-    download_dir  TEXT,
-    install_dir   TEXT,
-    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at    DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-#### download_tasks 表 — 下载任务
-```sql
-CREATE TABLE IF NOT EXISTS download_tasks (
-    id              TEXT    PRIMARY KEY,
-    app_id          TEXT    NOT NULL,
-    url             TEXT    NOT NULL,
-    file_name       TEXT    NOT NULL,
-    file_size       INTEGER DEFAULT 0,
-    downloaded_size INTEGER DEFAULT 0,
-    status          TEXT    DEFAULT 'pending',
-    error_message   TEXT,
-    created_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at      DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (app_id) REFERENCES apps(id)
-);
-```
-
-**状态枚举**: `pending` → `downloading` → `paused` / `completed` / `failed` / `cancelled`
-
-#### installations 表 — 安装记录
-```sql
-CREATE TABLE IF NOT EXISTS installations (
-    id            TEXT    PRIMARY KEY,
-    task_id       TEXT    NOT NULL,
-    app_id        TEXT    NOT NULL,
-    app_name      TEXT    NOT NULL,
-    file_name     TEXT    NOT NULL,
-    status        TEXT    DEFAULT 'pending',
-    error_message TEXT,
-    installed_at  DATETIME,
-    created_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at    DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (task_id) REFERENCES download_tasks(id),
-    FOREIGN KEY (app_id) REFERENCES apps(id)
-);
-```
-
-#### settings 表 — 应用设置
-```sql
-CREATE TABLE IF NOT EXISTS settings (
-    key        TEXT    PRIMARY KEY,
-    value      TEXT    NOT NULL,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-#### logs 表 — 日志记录
-```sql
-CREATE TABLE IF NOT EXISTS logs (
-    id         INTEGER PRIMARY KEY AUTOINCREMENT,
-    level      TEXT    NOT NULL,
-    message    TEXT    NOT NULL,
-    module     TEXT,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-#### categories 表 — 分类
-```sql
-CREATE TABLE IF NOT EXISTS categories (
-    id          TEXT    PRIMARY KEY,
-    name        TEXT    NOT NULL,
-    description TEXT,
-    created_at  DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at  DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-#### download_types 表 — 下载类型
-```sql
-CREATE TABLE IF NOT EXISTS download_types (
-    name        TEXT    PRIMARY KEY,
-    description TEXT
-);
-```
-
-#### custom_languages 表 — 自定义语言
-```sql
-CREATE TABLE IF NOT EXISTS custom_languages (
-    code       TEXT    PRIMARY KEY,
-    name       TEXT    NOT NULL,
-    data       TEXT    NOT NULL,
-    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-);
-```
-
 ---
 
 ## 性能优化
@@ -416,7 +374,6 @@ CREATE TABLE IF NOT EXISTS custom_languages (
 | 搜索防抖 | 搜索输入 300ms 防抖，避免频繁计算 | 减少不必要的计算 |
 | `v-memo` 指令 | 列表组件使用 `v-memo` 避免不必要的重渲染 | 减少 DOM 更新 |
 | 进度节流 | 进度更新限制为 250ms 一次 | 避免频繁 DOM 操作 |
-| 共享工具函数 | 提取格式化函数到 `utils/format.js` | 减少代码重复 |
 
 ### 后端优化
 
@@ -425,58 +382,15 @@ CREATE TABLE IF NOT EXISTS custom_languages (
 | SQLite WAL 模式 | 启用 WAL + NORMAL 同步 + 缓存 | 提升并发读写性能 |
 | 数据库索引 | 为常用查询字段创建索引 | 加速查询 |
 | HTTP 客户端复用 | DownloadManager 共享 `reqwest::Client` | 减少连接开销 |
-| 降低 DB 写入频率 | 进度更新节流 | 减少 I/O 压力 |
-| 异步日志写入 | 使用 `tokio::spawn` 非阻塞写入 | 避免阻塞主线程 |
 | 分段下载 | 利用 HTTP Range 多线程并行下载 | 显著提升大文件下载速度 |
 
----
+### 服务端优化
 
-## 开发计划（标准模板）
-
-> 以下为通用的桌面应用开发计划标准模板，适用于 Tauri + Rust + Vue 项目。
-> 各阶段中的模块名为占位名称（模块1、模块2...），实际项目中应替换为具体模块名。
-
-### 阶段一：项目初始化
-- [ ] 创建项目文档（ProjectDocument.md + README.md）
-- [ ] 初始化 Tauri + Vue 项目
-- [ ] 配置开发环境（npm install + cargo build）
-- [ ] 生成应用图标
-
-### 阶段二：核心功能开发
-- [ ] 实现数据库模块（SQLite + WAL 模式 + 索引）
-- [ ] 实现模块1（核心 CRUD + 业务逻辑）
-- [ ] 实现模块2（多线程队列 + 分段下载 + 断点续传）
-- [ ] 实现模块3（批量/单个操作 + 状态标记）
-- [ ] 实现模块4（数据管理 - CRUD + 表格 + 导入导出）
-- [ ] 实现模块5（日志模块 - 后端日志写入 + 前端日志页面）
-- [ ] 实现模块6（设置模块 - Key-Value 持久化 + 多语言 + 主题）
-
-### 阶段三：前端开发
-- [ ] 创建基础布局（侧边栏 + 标题栏 + 内容区域）
-- [ ] 实现模块1页面（数据列表 + 搜索筛选 + 快速操作）
-- [ ] 实现模块2页面（进度跟踪 + 任务控制 + 重试 + 实时事件推送）
-- [ ] 实现模块3页面（勾选批量操作 + 状态跟踪）
-- [ ] 实现模块4页面（数据管理 - CRUD + 表格 + 导入导出）
-- [ ] 实现模块5页面（日志查看 + 筛选 + 清空）
-- [ ] 实现模块6页面（配置项 + 自动保存）
-
-### 阶段四：完善和优化
-- [ ] 错误处理和异常捕获
-- [ ] Toast 通知系统
-- [ ] 数据导入导出（JSON/XLSX）
-- [ ] 多语言国际化（zh-CN / en-US / ja-JP）
-- [ ] 深色/浅色主题切换
-- [ ] 文件哈希校验
-- [ ] 分类管理
-- [ ] 图标拖拽上传
-- [ ] 性能优化
-- [ ] 测试和调试
-
-### 阶段五：模板化和可复用性
-- [ ] 创建可复用的模块组件
-- [ ] 标准化 IPC 命令模式
-- [ ] 统一错误处理机制
-- [ ] 文档和完善 README
+| 优化项 | 描述 | 效果 |
+|--------|------|------|
+| 连接池 | HikariCP 连接池管理 | 提升数据库连接效率 |
+| MyBatis Plus | 自动分页、逻辑删除 | 简化开发 |
+| 跨域配置 | 全局 CORS 支持 | 前端无缝对接 |
 
 ---
 
@@ -490,14 +404,7 @@ CREATE TABLE IF NOT EXISTS custom_languages (
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-### 2. `npm install` 报错 "禁止运行脚本"
-
-这是 PowerShell 执行策略限制。解决方案：
-
-- **方案一**：使用 CMD 运行 `npm install`
-- **方案二**：在 PowerShell 中执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force`，然后重试
-
-### 3. 如何构建桌面应用？
+### 2. 如何构建桌面应用？
 
 需要安装 Rust 环境。然后运行：
 
@@ -507,24 +414,26 @@ npm run tauri build
 
 构建产物位于 `src-tauri/target/release/bundle/` 目录。
 
-### 4. 浏览器模式与桌面模式有什么区别？
+### 3. 服务端连接失败怎么办？
 
-浏览器模式运行于 `http://localhost:1420/`，部分功能受限：
-- ✅ 数据列表浏览、搜索、筛选
-- ✅ 数据管理（CRUD）
-- ✅ 分类管理和下载类型管理
-- ✅ 设置管理（保存到 localStorage）
-- ❌ 窗口控制（最小化/最大化/关闭）
-- ❌ 窗口尺寸设置（仅桌面模式显示）
-- ❌ 下载功能（需 Tauri 运行时 + Rust 后端）
-- ❌ 安装功能（需操作系统原生支持）
+1. 确认 PostgreSQL 服务已启动
+2. 确认数据库已创建：`CREATE DATABASE appinstaller;`
+3. 确认已执行初始化脚本：`schema.sql`
+4. 检查 `application.yml` 中的数据库连接配置
+5. 确认服务端已启动：`mvn spring-boot:run`
+
+### 4. 数据如何同步？
+
+- 默认开启服务端存储，启动时自动检测网络并同步
+- 联网时数据自动同步到服务端 PostgreSQL
+- 离线时自动降级到本地 SQLite
+- 恢复联网后自动触发同步
 
 ### 5. 下载线程数设置多少合适？
 
 - **1 个线程**：等同于单线程下载，兼容性最好
 - **3~5 个线程**：推荐设置，兼顾速度与稳定性
 - **8~16 个线程**：适合大文件下载，但可能被服务器限流
-- 请根据网络条件和目标服务器支持情况调整
 
 ---
 
