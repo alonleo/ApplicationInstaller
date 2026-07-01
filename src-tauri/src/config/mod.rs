@@ -41,7 +41,7 @@ impl Default for AppSettings {
             show_jump_download_confirm: true,
             show_exit_download_confirm: true,
             server_url: "http://localhost:8080/api".to_string(),
-            use_server_storage: false,
+            use_server_storage: true,
         }
     }
 }
@@ -69,7 +69,7 @@ impl AppSettings {
             show_jump_download_confirm: get("show_jump_download_confirm", "true") == "true",
             show_exit_download_confirm: get("show_exit_download_confirm", "true") == "true",
             server_url: get("server_url", "http://localhost:8080/api"),
-            use_server_storage: get("use_server_storage", "false") == "true",
+            use_server_storage: get("use_server_storage", "true") == "true",
         }
     }
 

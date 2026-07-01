@@ -155,6 +155,22 @@
               </el-tag>
             </div>
           </el-form-item>
+          <el-form-item v-if="form.use_server_storage" :label="themeStore.t('settings.syncStatus')">
+            <div class="sync-info">
+              <el-tag :type="syncStatus.isOnline ? 'success' : 'info'" size="small">
+                {{ syncStatus.isOnline ? themeStore.t('settings.online') : themeStore.t('settings.offline') }}
+              </el-tag>
+              <span v-if="syncStatus.lastSync" class="sync-time">
+                {{ themeStore.t('settings.lastSync') }}: {{ formatTime(syncStatus.lastSync) }}
+              </span>
+              <span v-if="syncStatus.pendingChanges > 0" class="pending-changes">
+                {{ themeStore.t('settings.pendingChanges', { count: syncStatus.pendingChanges }) }}
+              </span>
+            </div>
+            <el-button size="small" @click="manualSync" :loading="syncStatus.isSyncing" :disabled="!syncStatus.isOnline">
+              {{ themeStore.t('settings.syncNow') }}
+            </el-button>
+          </el-form-item>
         </el-card>
       </el-form>
     </div>
@@ -164,10 +180,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, watch } from "vue";
+import { ref, reactive, onMounted, onUnmounted, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useToastStore } from "../stores/toast";
 import { useThemeStore } from "../stores/theme";
+import { dataService, type SyncStatus } from "../utils/dataService";
 import LanguageManageDialog from "../components/LanguageManageDialog.vue";
 import EmptyState from "../components/EmptyState.vue";
 import { Loading } from "@element-plus/icons-vue";
@@ -178,6 +195,15 @@ const themeStore = useThemeStore();
 const showLangManage = ref(false);
 const settingsLoaded = ref(false);
 const isTauri = ref(typeof window !== "undefined" && !!window.__TAURI_INTERNALS__);
+const testingConnection = ref(false);
+const connectionStatus = ref<boolean | null>(null);
+const syncStatus = reactive<SyncStatus>({
+  lastSync: null,
+  pendingChanges: 0,
+  isSyncing: false,
+  isOnline: false,
+});
+let syncStatusInterval: ReturnType<typeof setInterval> | null = null;
 
 const getDefaultLanguage = () => {
   const lang = navigator.language || "en-US";
@@ -308,6 +334,17 @@ onMounted(async () => {
   themeStore.setLocale(form.language);
   settingsLoaded.value = true;
   initialLoadComplete = true;
+
+  syncStatusInterval = setInterval(() => {
+    const status = dataService.getSyncStatus();
+    Object.assign(syncStatus, status);
+  }, 2000);
+});
+
+onUnmounted(() => {
+  if (syncStatusInterval) {
+    clearInterval(syncStatusInterval);
+  }
 });
 
 async function selectInstallDir() {
@@ -437,6 +474,24 @@ async function testConnection() {
     testingConnection.value = false;
   }
 }
+
+async function manualSync() {
+  try {
+    await dataService.syncWithServer();
+    toastStore.success(themeStore.t('settings.syncSuccess'));
+  } catch {
+    toastStore.error(themeStore.t('settings.syncFailed'));
+  }
+}
+
+function formatTime(isoString: string): string {
+  try {
+    const date = new Date(isoString);
+    return date.toLocaleString();
+  } catch {
+    return isoString;
+  }
+}
 </script>
 
 <style scoped>
@@ -489,5 +544,22 @@ async function testConnection() {
 
 .connection-status {
   margin-top: var(--app-space-sm);
+}
+
+.sync-info {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-sm);
+  flex-wrap: wrap;
+}
+
+.sync-time {
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
+}
+
+.pending-changes {
+  font-size: 0.8125rem;
+  color: var(--app-accent);
 }
 </style>

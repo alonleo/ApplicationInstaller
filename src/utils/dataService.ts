@@ -1,12 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import { apiClient, type ApiResponse } from "./api";
+import { apiClient } from "./api";
 
-export type StorageMode = "local" | "server" | "hybrid";
+export type StorageMode = "local" | "server";
 
 export interface SyncStatus {
   lastSync: string | null;
   pendingChanges: number;
   isSyncing: boolean;
+  isOnline: boolean;
 }
 
 class DataService {
@@ -15,23 +16,149 @@ class DataService {
     lastSync: null,
     pendingChanges: 0,
     isSyncing: false,
+    isOnline: false,
   };
+  private networkCheckInterval: ReturnType<typeof setInterval> | null = null;
+  private initialized = false;
 
   async init(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+
     try {
       const settings = await invoke<Record<string, unknown>>("get_settings");
-      const serverUrl = settings.server_url as string;
-      const useServer = settings.use_server_storage as boolean;
+      const serverUrl = (settings.server_url as string) || "http://localhost:8080/api";
+      const useServer = settings.use_server_storage !== false;
 
-      if (useServer && serverUrl) {
-        await apiClient.updateConfig({ baseUrl: serverUrl });
-        const connected = await apiClient.checkConnection();
-        this.storageMode = connected ? "server" : "local";
+      await apiClient.updateConfig({ baseUrl: serverUrl });
+
+      if (useServer) {
+        await this.checkNetworkAndSync();
       } else {
         this.storageMode = "local";
       }
+
+      this.startNetworkMonitoring();
     } catch {
       this.storageMode = "local";
+    }
+  }
+
+  private startNetworkMonitoring(): void {
+    if (this.networkCheckInterval) {
+      clearInterval(this.networkCheckInterval);
+    }
+
+    this.networkCheckInterval = setInterval(async () => {
+      await this.checkNetwork();
+    }, 30000);
+
+    window.addEventListener("online", () => this.handleOnline());
+    window.addEventListener("offline", () => this.handleOffline());
+  }
+
+  private async handleOnline(): Promise<void> {
+    console.log("[DataService] Network online detected");
+    this.syncStatus.isOnline = true;
+    await this.syncWithServer();
+  }
+
+  private handleOffline(): void {
+    console.log("[DataService] Network offline detected");
+    this.syncStatus.isOnline = false;
+    this.storageMode = "local";
+  }
+
+  private async checkNetwork(): Promise<boolean> {
+    try {
+      const settings = await invoke<Record<string, unknown>>("get_settings");
+      const useServer = settings.use_server_storage !== false;
+
+      if (!useServer) {
+        this.storageMode = "local";
+        this.syncStatus.isOnline = false;
+        return false;
+      }
+
+      const online = await apiClient.checkConnection();
+      this.syncStatus.isOnline = online;
+
+      if (online && this.storageMode === "local") {
+        await this.syncWithServer();
+      } else if (!online) {
+        this.storageMode = "local";
+      }
+
+      return online;
+    } catch {
+      this.syncStatus.isOnline = false;
+      this.storageMode = "local";
+      return false;
+    }
+  }
+
+  private async checkNetworkAndSync(): Promise<void> {
+    const online = await apiClient.checkConnection();
+    this.syncStatus.isOnline = online;
+
+    if (online) {
+      await this.syncWithServer();
+    } else {
+      this.storageMode = "local";
+    }
+  }
+
+  async syncWithServer(): Promise<void> {
+    if (this.syncStatus.isSyncing) return;
+
+    this.syncStatus.isSyncing = true;
+    try {
+      console.log("[DataService] Starting sync with server...");
+
+      const localApps = await invoke<unknown[]>("get_apps");
+      const serverResult = await apiClient.get<unknown[]>("/apps");
+
+      if (serverResult.data && Array.isArray(serverResult.data)) {
+        for (const app of serverResult.data) {
+          try {
+            await invoke("add_app", { app });
+          } catch {
+            // App may already exist
+          }
+        }
+      }
+
+      const localCategories = await invoke<unknown[]>("get_categories");
+      const serverCategories = await apiClient.get<unknown[]>("/categories");
+
+      if (serverCategories.data && Array.isArray(serverCategories.data)) {
+        for (const category of serverCategories.data) {
+          try {
+            await invoke("add_category", { category });
+          } catch {
+            // Category may already exist
+          }
+        }
+      }
+
+      const serverSettings = await apiClient.get<Record<string, unknown>>("/settings");
+      if (serverSettings.data) {
+        try {
+          await invoke("update_settings", { settings: serverSettings.data });
+        } catch {
+          // Settings merge failed
+        }
+      }
+
+      this.storageMode = "server";
+      this.syncStatus.lastSync = new Date().toISOString();
+      this.syncStatus.pendingChanges = 0;
+      console.log("[DataService] Sync completed successfully");
+    } catch (error) {
+      console.error("[DataService] Sync failed:", error);
+      this.storageMode = "local";
+    } finally {
+      this.syncStatus.isSyncing = false;
     }
   }
 
@@ -43,100 +170,143 @@ class DataService {
     return { ...this.syncStatus };
   }
 
-  async setStorageMode(mode: StorageMode): Promise<void> {
-    this.storageMode = mode;
-    if (mode === "server" || mode === "hybrid") {
-      await apiClient.checkConnection();
-    }
+  isServerAvailable(): boolean {
+    return this.storageMode === "server" && this.syncStatus.isOnline;
   }
 
-  async updateServerConfig(serverUrl: string, useServer: boolean): Promise<void> {
-    await apiClient.updateConfig({ baseUrl: serverUrl });
-    if (useServer) {
-      const connected = await apiClient.checkConnection();
-      this.storageMode = connected ? "server" : "local";
-    } else {
-      this.storageMode = "local";
+  private async executeWithFallback<T>(
+    serverFn: () => Promise<T>,
+    localFn: () => Promise<T>
+  ): Promise<T> {
+    if (this.isServerAvailable()) {
+      try {
+        return await serverFn();
+      } catch (error) {
+        console.warn("[DataService] Server call failed, falling back to local:", error);
+        this.storageMode = "local";
+        return await localFn();
+      }
     }
+    return await localFn();
   }
 
-  // 持久化数据 - 应用配置
   async getApps() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get("/apps");
-      if (result.data) return result.data;
-    }
-    return invoke("get_apps");
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get("/apps");
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_apps")
+    );
   }
 
   async addApp(app: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.post("/apps", app);
-    }
     await invoke("add_app", { app });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.post("/apps", app);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync app to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
   async updateApp(app: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.put("/apps", app);
-    }
     await invoke("update_app", { app });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.put("/apps", app);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync app update to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
   async deleteApp(id: string) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.delete(`/apps/${id}`);
-    }
     await invoke("delete_app", { id });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.delete(`/apps/${id}`);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync app deletion to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
-  // 持久化数据 - 分类
   async getCategories() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get("/categories");
-      if (result.data) return result.data;
-    }
-    return invoke("get_categories");
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get("/categories");
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_categories")
+    );
   }
 
   async addCategory(category: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.post("/categories", category);
-    }
     await invoke("add_category", { category });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.post("/categories", category);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync category to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
   async updateCategory(category: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.put("/categories", category);
-    }
     await invoke("update_category", { category });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.put("/categories", category);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync category update to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
   async deleteCategory(id: string) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.delete(`/categories/${id}`);
-    }
     await invoke("delete_category", { id });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.delete(`/categories/${id}`);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync category deletion to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
-  // 持久化数据 - 设置
   async getSettings() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get("/settings");
-      if (result.data) return result.data;
-    }
-    return invoke("get_settings");
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get("/settings");
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_settings")
+    );
   }
 
   async updateSettings(settings: Record<string, unknown>) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.put("/settings", settings);
-    }
     await invoke("update_settings", { settings });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.put("/settings", settings);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync settings to server:", error);
+        this.syncStatus.pendingChanges++;
+      }
+    }
   }
 
-  // 临时数据 - 下载任务 (始终使用本地 SQLite)
   async getDownloadTasks() {
     return invoke("get_download_tasks");
   }
@@ -157,7 +327,6 @@ class DataService {
     return invoke("cancel_download", { taskId });
   }
 
-  // 临时数据 - 安装记录 (始终使用本地 SQLite)
   async getPendingInstallableApps() {
     return invoke("get_pending_installable_apps");
   }
@@ -170,97 +339,112 @@ class DataService {
     return invoke("install_app", params);
   }
 
-  // 持久化数据 - 下载类型
   async getDownloadTypes() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get("/download-types");
-      if (result.data) return result.data;
-    }
-    return invoke("get_download_types");
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get("/download-types");
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_download_types")
+    );
   }
 
   async addDownloadType(downloadType: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.post("/download-types", downloadType);
-    }
     await invoke("add_download_type", { downloadType });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.post("/download-types", downloadType);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync download type to server:", error);
+      }
+    }
   }
 
   async updateDownloadType(downloadType: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.put("/download-types", downloadType);
-    }
     await invoke("update_download_type", { downloadType });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.put("/download-types", downloadType);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync download type update to server:", error);
+      }
+    }
   }
 
   async deleteDownloadType(name: string) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.delete(`/download-types/${name}`);
-    }
     await invoke("delete_download_type", { name });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.delete(`/download-types/${name}`);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync download type deletion to server:", error);
+      }
+    }
   }
 
-  // 持久化数据 - 自定义语言
   async getCustomLanguages() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get("/languages");
-      if (result.data) return result.data;
-    }
-    return invoke("get_custom_languages");
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get("/languages");
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_custom_languages")
+    );
   }
 
   async saveCustomLanguage(language: unknown) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.post("/languages", language);
-    }
     await invoke("save_custom_language", { language });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.post("/languages", language);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync language to server:", error);
+      }
+    }
   }
 
   async deleteCustomLanguage(code: string) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.delete(`/languages/${code}`);
-    }
     await invoke("delete_custom_language", { code });
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.delete(`/languages/${code}`);
+      } catch (error) {
+        console.warn("[DataService] Failed to sync language deletion to server:", error);
+      }
+    }
   }
 
-  // 日志 - 始终使用服务端（如果连接）
   async getLogs(limit: number = 100) {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      const result = await apiClient.get(`/logs?limit=${limit}`);
-      if (result.data) return result.data;
-    }
-    return invoke("get_logs", { limit });
+    return this.executeWithFallback(
+      async () => {
+        const result = await apiClient.get(`/logs?limit=${limit}`);
+        if (result.data) return result.data;
+        throw new Error("Server returned no data");
+      },
+      () => invoke("get_logs", { limit })
+    );
   }
 
   async clearLogs() {
-    if (this.storageMode === "server" && apiClient.isConnected()) {
-      await apiClient.delete("/logs");
+    if (this.isServerAvailable()) {
+      try {
+        await apiClient.delete("/logs");
+      } catch {
+        // Ignore
+      }
     }
     await invoke("clear_logs");
   }
 
-  // 同步功能
-  async syncWithServer(): Promise<void> {
-    if (this.storageMode === "local" || !apiClient.isConnected()) {
-      return;
+  destroy(): void {
+    if (this.networkCheckInterval) {
+      clearInterval(this.networkCheckInterval);
+      this.networkCheckInterval = null;
     }
-
-    this.syncStatus.isSyncing = true;
-    try {
-      // 同步应用数据
-      const localApps = await invoke("get_apps");
-      const serverApps = await apiClient.get("/apps");
-
-      // 这里可以实现更复杂的同步逻辑
-      // 简单起见，暂时以服务端数据为准
-
-      this.syncStatus.lastSync = new Date().toISOString();
-      this.syncStatus.pendingChanges = 0;
-    } catch (error) {
-      console.error("Sync failed:", error);
-    } finally {
-      this.syncStatus.isSyncing = false;
-    }
+    window.removeEventListener("online", () => this.handleOnline());
+    window.removeEventListener("offline", () => this.handleOffline());
   }
 }
 

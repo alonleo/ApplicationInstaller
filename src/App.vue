@@ -13,15 +13,21 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { onMounted, onUnmounted } from "vue";
 import Sidebar from "./components/Sidebar.vue";
 import TitleBar from "./components/TitleBar.vue";
 import { useThemeStore } from "./stores/theme";
+import { dataService } from "./utils/dataService";
 
 const themeStore = useThemeStore();
 
-onMounted(() => {
-  themeStore.initTheme();
+onMounted(async () => {
+  await themeStore.initTheme();
+  await dataService.init();
+});
+
+onUnmounted(() => {
+  dataService.destroy();
 });
 </script>
 
