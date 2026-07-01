@@ -1,27 +1,27 @@
 <template>
-  <el-card shadow="never" class="download-item" :body-style="{ padding: '10px 16px' }">
+  <el-card shadow="never" class="download-item" :body-style="{ padding: '14px 16px' }">
     <div class="d-flex align-items-start">
       <div class="flex-grow-1" style="min-width: 0">
-        <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 4px">
+        <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 6px">
           <span class="file-name">{{ task.file_name }}</span>
-          <el-tag :type="statusTagType" size="small" effect="dark">
+          <el-tag :type="statusTagType" size="small">
             {{ statusText }}
           </el-tag>
         </div>
         <el-progress
           v-if="task.file_size > 0"
           :percentage="progressPercent"
-          :stroke-width="6"
+          :stroke-width="5"
           :status="progressStatus"
           :color="progressColor"
           :show-text="false"
-          style="margin: 6px 0"
+          style="margin: 8px 0"
         />
-        <div v-else class="indeterminate-progress" style="margin: 6px 0">
+        <div v-else class="indeterminate-progress" style="margin: 8px 0">
           <div class="indeterminate-bar"></div>
         </div>
         <div class="d-flex justify-content-between">
-          <span class="text-secondary small">
+          <span class="text-secondary small font-mono">
             <template v-if="task.file_size && task.file_size > 0">
               {{ formatSize(task.downloaded_size) }} / {{ formatSize(task.file_size) }}
             </template>
@@ -29,17 +29,16 @@
               {{ formatSize(task.downloaded_size) }} / {{ themeStore.t('downloadItem.unknownSize') }}
             </template>
           </span>
-          <span v-if="task.speed !== undefined && task.speed !== null" class="text-secondary small">
+          <span v-if="task.speed !== undefined && task.speed !== null" class="text-secondary small font-mono">
             {{ formatSpeed(task.speed) }}
           </span>
         </div>
-        <!-- Error message for failed downloads -->
         <div v-if="task.status === 'failed' && task.error_msg" class="error-msg" :title="task.error_msg">
           <el-icon size="12" style="flex-shrink: 0"><WarningFilled /></el-icon>
           <span class="error-text">{{ task.error_msg }}</span>
         </div>
       </div>
-      <div class="action-buttons" style="margin-top: 2px">
+      <div class="action-buttons">
         <el-button
           v-if="task.status === 'downloading'"
           size="small"
@@ -69,7 +68,7 @@
         <el-button
           v-if="task.status === 'completed'"
           size="small"
-          type="info"
+          plain
           @click="$emit('open', task.id)"
           :icon="FolderOpened"
           circle
@@ -87,6 +86,7 @@
         <el-button
           size="small"
           type="danger"
+          plain
           @click="$emit('cancel', task.id)"
           :icon="Close"
           circle
@@ -97,7 +97,7 @@
   </el-card>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 import { formatSize, formatSpeed } from "../utils/format";
 import { useThemeStore } from "../stores/theme";
@@ -133,7 +133,7 @@ const statusTagType = computed(() => {
     cancelled: "info",
     pending: "info",
   };
-  return map[props.task.status] || "info";
+  return map[props.task.status as string] || "info";
 });
 
 const statusText = computed(() => {
@@ -150,64 +150,44 @@ const progressStatus = computed(() => {
 
 const progressColor = computed(() => {
   const map = {
-    downloading: "var(--el-color-primary)",
+    downloading: "var(--app-accent)",
     paused: "var(--el-color-warning)",
     completed: "var(--el-color-success)",
     failed: "var(--el-color-danger)",
   };
-  return map[props.task.status] || "var(--el-color-info)";
+  return map[props.task.status as string] || "var(--app-accent)";
 });
 </script>
 
 <style scoped>
 .download-item {
-  margin-bottom: 6px;
-  --el-card-border-color: var(--el-border-color-light);
-  --el-card-bg-color: var(--el-bg-color-overlay);
-}
-
-.d-flex {
-  display: flex;
-}
-
-.align-items-center {
-  align-items: center;
-}
-
-.justify-content-between {
-  justify-content: space-between;
-}
-
-.flex-grow-1 {
-  flex-grow: 1;
+  margin-bottom: var(--app-space-sm);
+  --el-card-border-color: var(--app-border);
 }
 
 .file-name {
-  font-weight: 500;
-  font-size: 0.9rem;
-  color: var(--el-text-color-primary);
-}
-
-.text-secondary {
-  color: var(--el-text-color-secondary);
-}
-
-.small {
-  font-size: 0.8rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--app-text-primary);
+  letter-spacing: -0.01em;
 }
 
 .action-buttons {
   display: flex;
   gap: 4px;
-  margin-left: 12px;
+  margin-left: var(--app-space-md);
   flex-shrink: 0;
+  margin-top: 2px;
 }
 
 .error-msg {
   display: flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 6px;
+  margin-top: var(--app-space-sm);
+  padding: 6px 10px;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-warning-muted);
   line-height: 1.4;
   max-width: 100%;
 }
@@ -217,14 +197,14 @@ const progressColor = computed(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--el-color-danger);
+  color: var(--el-color-warning);
 }
 
 .indeterminate-progress {
   width: 100%;
-  height: 6px;
+  height: 5px;
   background-color: var(--el-fill-color-light);
-  border-radius: 3px;
+  border-radius: var(--app-radius-pill);
   overflow: hidden;
   position: relative;
 }
@@ -235,19 +215,15 @@ const progressColor = computed(() => {
   background: linear-gradient(
     90deg,
     var(--el-color-primary-light-3) 0%,
-    var(--el-color-primary) 50%,
+    var(--app-accent) 50%,
     var(--el-color-primary-light-3) 100%
   );
-  border-radius: 3px;
+  border-radius: var(--app-radius-pill);
   animation: indeterminate 1.5s ease-in-out infinite;
 }
 
 @keyframes indeterminate {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(350%);
-  }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
 }
 </style>

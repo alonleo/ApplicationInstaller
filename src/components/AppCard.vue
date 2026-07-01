@@ -1,5 +1,5 @@
 <template>
-  <el-card shadow="hover" class="app-card" :body-style="{ padding: '14px 16px' }" :class="{ 'is-selected': selected }">
+  <el-card shadow="never" class="app-card" :body-style="{ padding: '16px 18px' }" :class="{ 'is-selected': selected }">
     <div class="d-flex align-items-start">
       <div class="app-checkbox" @click.stop="toggleSelect">
         <el-checkbox :model-value="selected" size="small" @click.stop="toggleSelect" />
@@ -16,10 +16,10 @@
               <el-icon><Download /></el-icon>
               {{ themeStore.t('appCard.download') }}
             </el-button>
-            <el-button size="small" :type="showDirSettings ? 'warning' : 'default'" @click="toggleDirSettings" style="margin-left: 4px" :title="themeStore.t('dataManage.formDownloadDir')">
+            <el-button size="small" plain @click="toggleDirSettings" :title="themeStore.t('dataManage.formDownloadDir')">
               <el-icon><FolderOpened /></el-icon>
             </el-button>
-            <el-button size="small" @click="$emit('edit', app)" style="margin-left: 4px">
+            <el-button size="small" text @click="$emit('edit', app)">
               <el-icon><Edit /></el-icon>
             </el-button>
           </div>
@@ -103,13 +103,13 @@
   </el-card>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, watch } from "vue";
 import { formatSize } from "../utils/format";
 import { useThemeStore } from "../stores/theme";
 import { useCategoryStore } from "../stores/category";
 import { useDownloadTypeStore } from "../stores/downloadType";
-import { useAppStore } from "../stores/app";
+import { useAppStore, type AppConfig } from "../stores/app";
 import { useToastStore } from "../stores/toast";
 
 const props = defineProps({
@@ -144,8 +144,8 @@ function scheduleSave() {
 
 async function saveDirSettings() {
   try {
-    const appData = {
-      ...props.app,
+    const appData: AppConfig = {
+      ...props.app as AppConfig,
       download_dir: useDefaultDownload.value ? null : (localDownloadDir.value || null),
       install_dir: useDefaultInstall.value ? null : (localInstallDir.value || null),
       file_size: props.app.file_size || null,
@@ -175,7 +175,7 @@ async function selectDir(type) {
         directory: true,
         multiple: false,
         title: themeStore.t("common.selectDir"),
-      });
+      }) as string | { path: string } | null;
       if (selected) {
         const path = typeof selected === "string" ? selected : selected.path;
         if (type === "download") {
@@ -215,25 +215,26 @@ function categoryTagType(category) {
 
 <style scoped>
 .app-card {
-  margin-bottom: 8px;
-  --el-card-border-color: var(--el-border-color-light);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  margin-bottom: var(--app-space-sm);
+  --el-card-border-color: var(--app-border);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .app-card:hover {
   transform: translateY(-1px);
+  box-shadow: var(--app-shadow-card-hover) !important;
 }
 
 .app-card.is-selected {
-  --el-card-border-color: var(--el-color-primary);
-  background-color: var(--el-color-primary-light-9);
+  --el-card-border-color: var(--app-accent);
+  background-color: var(--app-accent-muted) !important;
 }
 
 .app-icon {
-  width: 44px;
-  height: 44px;
-  background-color: var(--el-fill-color-lighter);
-  border-radius: 8px;
+  width: 48px;
+  height: 48px;
+  background-color: var(--app-accent-muted);
+  border-radius: var(--app-radius-squircle);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -250,20 +251,29 @@ function categoryTagType(category) {
 .app-checkbox {
   display: flex;
   align-items: center;
-  padding-right: 8px;
+  padding-right: var(--app-space-sm);
   flex-shrink: 0;
 }
 
 .app-name {
   margin: 0 0 4px 0;
-  font-size: 0.95rem;
-  color: var(--el-text-color-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--app-text-primary);
+  letter-spacing: -0.01em;
 }
 
 .app-desc {
-  margin: 0 0 8px 0;
-  font-size: 0.85rem;
-  color: var(--el-text-color-secondary);
+  margin: 0 0 var(--app-space-sm) 0;
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
+  line-height: 1.45;
+}
+
+.app-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
 }
 
 .dir-settings {
@@ -277,7 +287,7 @@ function categoryTagType(category) {
 
 .dir-row {
   display: flex;
-  gap: 12px;
+  gap: var(--app-space-md);
 }
 
 .dir-field {
@@ -290,37 +300,5 @@ function categoryTagType(category) {
 .dir-label {
   font-size: 0.75rem;
   white-space: nowrap;
-}
-
-.d-flex {
-  display: flex;
-}
-
-.align-items-start {
-  align-items: flex-start;
-}
-
-.align-items-center {
-  align-items: center;
-}
-
-.justify-content-between {
-  justify-content: space-between;
-}
-
-.flex-grow-1 {
-  flex-grow: 1;
-}
-
-.gap-2 {
-  gap: 8px;
-}
-
-.text-secondary {
-  color: var(--el-text-color-secondary);
-}
-
-.small {
-  font-size: 0.8rem;
 }
 </style>

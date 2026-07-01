@@ -6,7 +6,7 @@
     top="3vh"
     :close-on-click-modal="false"
     @close="handleClose"
-    class="app-form-dialog"
+    class="app-dialog app-form-dialog"
   >
     <el-form :model="form" label-position="top" size="small">
       <el-row :gutter="16">
@@ -114,7 +114,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from "vue";
 import { useAppStore } from "../stores/app";
 import { useCategoryStore } from "../stores/category";
@@ -150,7 +150,7 @@ async function loadExclusionSettings() {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     try {
       const { invoke } = await import("@tauri-apps/api/core");
-      const settings = await invoke("get_settings");
+      const settings = await invoke("get_settings") as Record<string, string>;
       exclusionRules.value = settings.name_exclusion_rules || "x64,x86,setup,install,installer";
       exclusionCaseSensitive.value = !!settings.name_exclusion_case_sensitive;
       removeSpaces.value = !!settings.name_remove_spaces;
@@ -462,6 +462,11 @@ function populateForm() {
       platform: props.app.platform || "windows",
       download_type: props.app.download_type || "exe",
     });
+    // Auto-detect homepage URL for existing apps that don't have one
+    if (!form.homepage_url && form.download_url) {
+      const detected = parseHomepageUrlFromUrl(form.download_url);
+      if (detected) form.homepage_url = detected;
+    }
   } else {
     // Add mode: reset form
     form.name = "";
@@ -558,38 +563,21 @@ onMounted(() => {
 });
 </script>
 
-<style scoped>
-:deep(.app-form-dialog .el-dialog__body) {
-  padding: 16px 24px 8px;
+<style>
+.app-form-dialog.el-dialog .el-dialog__body {
+  padding: var(--app-space-lg) var(--app-space-xl) var(--app-space-sm);
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 65vh;
 }
 
-:deep(.app-form-dialog) {
-  overflow: hidden;
-}
-
-:deep(.app-form-dialog .el-dialog) {
+.app-form-dialog.el-dialog {
   display: flex;
   flex-direction: column;
   max-height: 94vh;
 }
 
-:deep(.app-form-dialog .el-dialog__body) {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-
-:deep(.app-form-dialog .el-dialog__header) {
-  flex-shrink: 0;
-}
-
-:deep(.app-form-dialog .el-dialog__footer) {
-  flex-shrink: 0;
-}
-</style>
-
-<!-- Unscoped: el-select teleports to body, so scoped CSS won't work -->
-<style>
 .el-select-option-color-dot {
   display: inline-block;
   width: 10px;

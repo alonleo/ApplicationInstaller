@@ -66,6 +66,7 @@ pub fn run() {
             commands::download::install_apps_batch,
             commands::download::get_installed_apps,
             commands::download::delete_install_tasks,
+            commands::download::check_app_in_registry,
             commands::log::get_logs,
             commands::log::clear_logs,
             commands::custom_language::get_custom_languages,

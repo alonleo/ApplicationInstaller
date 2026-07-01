@@ -6,4 +6,6 @@ pub mod download_type;
 pub mod fs;
 pub mod install_helpers;
 pub mod log;
+pub mod project;
 pub mod settings;
+pub mod system_module;

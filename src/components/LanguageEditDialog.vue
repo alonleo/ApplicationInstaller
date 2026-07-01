@@ -5,6 +5,7 @@
     width="800px"
     :close-on-click-modal="false"
     top="5vh"
+    class="app-dialog"
     @open="initForm"
     @close="handleClose"
   >
@@ -86,7 +87,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, computed, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { invoke } from "@tauri-apps/api/core";

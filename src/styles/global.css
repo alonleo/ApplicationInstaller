@@ -1,0 +1,165 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+    height: 100%;
+    overflow: hidden;
+}
+
+body {
+    font-family:
+        "Plus Jakarta Sans",
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        "Helvetica Neue",
+        Arial,
+        sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    user-select: none;
+    overflow: hidden;
+    background-color: var(--app-bg);
+    color: var(--app-text-primary);
+}
+
+/* Utility classes */
+.d-flex {
+    display: flex;
+}
+
+.flex-grow-1 {
+    flex-grow: 1;
+}
+
+.flex-column {
+    flex-direction: column;
+}
+
+.flex-shrink-0 {
+    flex-shrink: 0;
+}
+
+.align-items-start {
+    align-items: flex-start;
+}
+
+.align-items-center {
+    align-items: center;
+}
+
+.justify-content-between {
+    justify-content: space-between;
+}
+
+.gap-2 {
+    gap: var(--app-space-sm);
+}
+
+.gap-3 {
+    gap: var(--app-space-md);
+}
+
+.overflow-auto {
+    overflow: auto;
+}
+
+.text-secondary {
+    color: var(--app-text-secondary);
+}
+
+.text-tertiary {
+    color: var(--app-text-tertiary);
+}
+
+.small {
+    font-size: 0.8125rem;
+}
+
+.font-mono {
+    font-family: "JetBrains Mono", "Consolas", "Monaco", monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: var(--app-border-strong);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-track {
+    background-color: transparent;
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--app-border-strong) transparent;
+    -ms-overflow-style: auto;
+}
+
+/* Shared page patterns */
+.page-view {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+.surface-card {
+    background: var(--app-surface);
+    border-radius: var(--app-radius-xl);
+    box-shadow: var(--app-shadow-md);
+    border: 1px solid var(--app-border);
+    transition:
+        box-shadow 0.25s ease,
+        transform 0.25s ease;
+}
+
+.surface-card:hover {
+    box-shadow: var(--app-shadow-lg);
+}
+
+.selection-pill-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--app-space-sm);
+    padding: var(--app-space-sm) var(--app-space-md);
+    background: var(--app-accent-muted);
+    border-radius: var(--app-radius-pill);
+    border: 1px solid var(--app-accent-muted-strong);
+}
+
+.selection-pill-bar .selected-count {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--app-accent);
+}
+
+.selection-pill-bar .batch-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-left: auto;
+}
+
+.option-color-dot,
+.el-select-option-color-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 6px;
+    vertical-align: middle;
+}

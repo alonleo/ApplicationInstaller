@@ -74,20 +74,24 @@ pub struct DownloadManager {
 
 impl DownloadManager {
     pub fn new(db: Arc<Mutex<Database>>) -> Self {
-        let download_dir = dirs::download_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("application-installer");
-        std::fs::create_dir_all(&download_dir).ok();
-
-        // Load settings from DB
-        let (max_concurrent, speed_limit, download_threads) = {
+        // Load settings from DB (including download_dir)
+        let (download_dir, max_concurrent, speed_limit, download_threads) = {
             let db = db.blocking_lock();
             let settings = db.get_settings().unwrap_or_default();
+            let mut download_dir = dirs::download_dir()
+                .unwrap_or_else(|| PathBuf::from("."))
+                .join("application-installer");
             let mut max_concurrent = 5u32;
             let mut speed_limit = 0u64;
             let mut download_threads = 5u32;
             for (key, value) in settings {
                 match key.as_str() {
+                    "download_dir" => {
+                        let dir = PathBuf::from(&value);
+                        if dir.is_absolute() || value.starts_with("%") {
+                            download_dir = dir;
+                        }
+                    }
                     "max_concurrent_downloads" => {
                         max_concurrent = value.parse().unwrap_or(3);
                     }
@@ -100,8 +104,9 @@ impl DownloadManager {
                     _ => {}
                 }
             }
-            (max_concurrent, speed_limit, download_threads)
+            (download_dir, max_concurrent, speed_limit, download_threads)
         };
+        std::fs::create_dir_all(&download_dir).ok();
 
         let http_client = reqwest::Client::builder()
             .pool_max_idle_per_host(16)
@@ -992,7 +997,7 @@ impl DownloadManager {
                         downloaded: total_size,
                         total: total_size,
                         speed: 0.0,
-                        status: "downloading".to_string(),
+                        status: "processing".to_string(),
                         error_msg: None,
                     });
 
@@ -1008,7 +1013,7 @@ impl DownloadManager {
                                 downloaded: total_size,
                                 total: total_size,
                                 speed: 0.0,
-                                status: "downloading".to_string(),
+                                status: "processing".to_string(),
                                 error_msg: None,
                             });
 
@@ -1088,7 +1093,7 @@ impl DownloadManager {
                         downloaded: total_size,
                         total: total_size,
                         speed: 0.0,
-                        status: "downloading".to_string(),
+                        status: "processing".to_string(),
                         error_msg: None,
                     },
                 );

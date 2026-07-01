@@ -5,6 +5,7 @@
     width="700px"
     :close-on-click-modal="false"
     top="5vh"
+    class="app-dialog"
     @close="handleClose"
   >
     <!-- Toolbar -->
@@ -64,7 +65,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { invoke } from "@tauri-apps/api/core";
@@ -111,7 +112,7 @@ async function loadLanguages() {
   loading.value = true;
   try {
     const data = await invoke("get_custom_languages");
-    languages.value = data || [];
+    languages.value = (data as any[]) || [];
   } catch (e) {
     toastStore.error(themeStore.t("common.saveFailed") + ": " + e);
     languages.value = [];

@@ -232,6 +232,7 @@ const builtins = {
     downloadItem: {
       downloading: "下载中",
       paused: "已暂停",
+      processing: "处理中",
       completed: "已完成",
       failed: "失败",
       cancelled: "已取消",
@@ -499,6 +500,7 @@ const builtins = {
     downloadItem: {
       downloading: "Downloading",
       paused: "Paused",
+      processing: "Processing",
       completed: "Completed",
       failed: "Failed",
       cancelled: "Cancelled",
@@ -766,6 +768,7 @@ const builtins = {
     downloadItem: {
       downloading: "ダウンロード中",
       paused: "一時停止",
+      processing: "処理中",
       completed: "完了",
       failed: "失敗",
       cancelled: "キャンセル済み",

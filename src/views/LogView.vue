@@ -1,24 +1,24 @@
 <template>
-  <div class="log-view">
-    <div class="page-header">
-      <div class="header-actions">
-        <el-button @click="fetchLogs">
+  <div class="log-view page-view">
+    <PageHeader>
+      <template #actions>
+        <el-button plain @click="fetchLogs">
           <el-icon><Refresh /></el-icon>
           {{ themeStore.t('log.refresh') }}
         </el-button>
-        <el-button type="danger" @click="handleClear">
+        <el-button type="danger" plain @click="handleClear">
           <el-icon><Delete /></el-icon>
           {{ themeStore.t('log.clear') }}
         </el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
-    <!-- Clear confirmation dialog -->
     <el-dialog
       v-model="clearConfirmVisible"
       :title="themeStore.t('log.clear')"
-      width="360px"
+      width="380px"
       :close-on-click-modal="false"
+      class="app-dialog"
     >
       <div class="clear-confirm-body">
         <el-icon :size="40" color="var(--el-color-warning)"><WarningFilled /></el-icon>
@@ -32,32 +32,32 @@
       </template>
     </el-dialog>
 
-    <!-- Loading -->
-    <div v-if="loading" class="empty-state">
-      <el-icon class="is-loading" :size="32" color="var(--el-color-primary)">
-        <Loading />
-      </el-icon>
-    </div>
+    <EmptyState v-if="loading" compact>
+      <template #icon>
+        <el-icon class="is-loading" :size="32" color="var(--app-accent)">
+          <Loading />
+        </el-icon>
+      </template>
+    </EmptyState>
 
-    <!-- Empty state -->
-    <div v-else-if="logs.length === 0" class="empty-state">
-      <el-icon :size="48" color="var(--el-text-color-secondary)"><Notebook /></el-icon>
-      <p class="empty-text">{{ themeStore.t('log.empty') }}</p>
-    </div>
+    <EmptyState
+      v-else-if="logs.length === 0"
+      :icon="Notebook"
+      :title="themeStore.t('log.empty')"
+    />
 
-    <!-- Log list -->
     <div v-else class="log-list">
       <div
         v-for="log in logs"
         :key="log.id"
-        class="log-entry"
+        class="log-entry surface-card"
       >
         <div class="log-entry-inner">
-          <el-tag :type="levelTagType(log.level)" size="small" effect="dark" disable-transitions>
+          <el-tag :type="levelTagType(log.level)" size="small" disable-transitions>
             {{ log.level }}
           </el-tag>
           <div class="log-content">
-            <span class="log-message">{{ log.message }}</span>
+            <span class="log-message font-mono">{{ log.message }}</span>
             <div class="log-meta">
               <span v-if="log.module" class="log-module">
                 <el-icon size="12"><Box /></el-icon>
@@ -75,12 +75,14 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted } from "vue";
-import { WarningFilled } from "@element-plus/icons-vue";
+import { WarningFilled, Notebook, Loading } from "@element-plus/icons-vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useToastStore } from "../stores/toast";
 import { useThemeStore } from "../stores/theme";
+import PageHeader from "../components/PageHeader.vue";
+import EmptyState from "../components/EmptyState.vue";
 
 const toastStore = useToastStore();
 const themeStore = useThemeStore();
@@ -116,7 +118,7 @@ async function handleClearConfirm() {
     toastStore.success(themeStore.t("log.cleared"));
   } catch (e) {
     console.error("clear_logs error:", e, typeof e, e instanceof TypeError ? e?.stack : "");
-    const errMsg = typeof e === "string" ? e : e?.message || String(e);
+    const errMsg = typeof e === "string" ? e : (e as Error)?.message || String(e);
     toastStore.error(themeStore.t("log.clearFailed") + ": " + errMsg);
   } finally {
     clearing.value = false;
@@ -136,46 +138,26 @@ function levelTagType(level) {
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 60px 0;
-}
-
-.empty-text {
-  margin-top: 12px;
-  color: var(--el-text-color-secondary);
-}
-
 .log-list {
   display: flex;
   flex-direction: column;
+  gap: var(--app-space-sm);
 }
 
 .log-entry {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: var(--app-space-md) var(--app-space-lg);
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .log-entry:hover {
-  background-color: var(--el-fill-color-lighter);
+  box-shadow: var(--app-shadow-md);
+  transform: translateY(-1px);
 }
 
 .log-entry-inner {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: var(--app-space-md);
 }
 
 .log-content {
@@ -184,18 +166,18 @@ function levelTagType(level) {
 }
 
 .log-message {
-  font-family: "Consolas", "Monaco", monospace;
-  font-size: 0.85rem;
-  color: var(--el-text-color-primary);
+  font-size: 0.8125rem;
+  color: var(--app-text-primary);
   word-break: break-all;
+  line-height: 1.45;
 }
 
 .log-meta {
   display: flex;
-  gap: 16px;
-  margin-top: 4px;
-  font-size: 0.8rem;
-  color: var(--el-text-color-secondary);
+  gap: var(--app-space-lg);
+  margin-top: 6px;
+  font-size: 0.75rem;
+  color: var(--app-text-secondary);
 }
 
 .log-module,
@@ -209,15 +191,15 @@ function levelTagType(level) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 8px 0;
+  gap: var(--app-space-md);
+  padding: var(--app-space-sm) 0;
   text-align: center;
 }
 
 .clear-confirm-body p {
   margin: 0;
-  font-size: 0.95rem;
-  color: var(--el-text-color-primary);
+  font-size: 0.9375rem;
+  color: var(--app-text-primary);
   line-height: 1.5;
 }
 </style>

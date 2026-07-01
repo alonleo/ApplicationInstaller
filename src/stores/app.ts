@@ -1,11 +1,38 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, computed, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useThemeStore } from "./theme";
+import { useToastStore } from "./toast";
 import { capitalizeName, mergeAppData, stripHashPrefix } from "../utils/format";
+import { v4 as uuidv4 } from "uuid";
+
+export interface AppConfig {
+  id: string;
+  name: string;
+  version: string;
+  download_url: string;
+  description: string | null;
+  icon_url: string | null;
+  file_size: number | null;
+  category: string;
+  author: string | null;
+  homepage_url: string | null;
+  file_hash: string | null;
+  silent_args: string | null;
+  platform: string;
+  download_type: string;
+  download_dir?: string | null;
+  install_dir?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ThemeStoreLike {
+  t: (key: string, params?: Record<string, unknown>) => string;
+}
 
 // Mapping from database field names to locale keys for export headers/keys
-function getExportHeaders(themeStore) {
+function getExportHeaders(themeStore: ThemeStoreLike): string[] {
   return [
     themeStore.t("dataManage.formAppName"),
     themeStore.t("dataManage.formVersion"),
@@ -25,7 +52,7 @@ function getExportHeaders(themeStore) {
 }
 
 // Canonical DB field names corresponding to getExportHeaders order
-const EXPORT_FIELD_KEYS = [
+const EXPORT_FIELD_KEYS: string[] = [
   "name",
   "version",
   "download_url",
@@ -43,9 +70,13 @@ const EXPORT_FIELD_KEYS = [
 ];
 
 // Map app data fields to export fields with localized keys
-function appToExportRow(app, themeStore, selectedFields) {
+function appToExportRow(
+  app: AppConfig,
+  themeStore: ThemeStoreLike,
+  selectedFields?: string[],
+): Record<string, unknown> {
   const allKeys = getExportHeaders(themeStore);
-  const allValues = [
+  const allValues: (string | number | null)[] = [
     app.name,
     app.version,
     app.download_url,
@@ -67,15 +98,18 @@ function appToExportRow(app, themeStore, selectedFields) {
         .filter(({ key }) => selectedFields.includes(key))
         .map(({ i }) => i)
     : allKeys.map((_, i) => i);
-  const row = {};
+  const row: Record<string, unknown> = {};
   filteredIndices.forEach((i) => {
     row[allKeys[i]] = allValues[i];
   });
   return row;
 }
 
-function appToExportArray(app, selectedFields) {
-  const allValues = [
+function appToExportArray(
+  app: AppConfig,
+  selectedFields?: string[],
+): (string | number | null)[] {
+  const allValues: (string | number | null)[] = [
     app.name,
     app.version,
     app.download_url,
@@ -100,13 +134,13 @@ function appToExportArray(app, selectedFields) {
 }
 
 export const useAppStore = defineStore("app", () => {
-  const apps = ref([]);
-  const loading = ref(false);
+  const apps = ref<AppConfig[]>([]);
+  const loading = ref<boolean>(false);
 
-  async function fetchApps() {
+  async function fetchApps(): Promise<void> {
     loading.value = true;
     try {
-      apps.value = await invoke("get_apps");
+      apps.value = await invoke<AppConfig[]>("get_apps");
     } catch (e) {
       console.error("Failed to fetch apps:", e);
     } finally {
@@ -114,7 +148,7 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function addApp(app) {
+  async function addApp(app: AppConfig): Promise<void> {
     try {
       await invoke("add_app", { app });
       await fetchApps();
@@ -124,7 +158,7 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function updateApp(app) {
+  async function updateApp(app: AppConfig): Promise<void> {
     try {
       await invoke("update_app", { app });
       await fetchApps();
@@ -134,7 +168,7 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function deleteApp(id) {
+  async function deleteApp(id: string): Promise<void> {
     try {
       await invoke("delete_app", { id });
       await fetchApps();
@@ -144,16 +178,20 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function exportApps(filePath, appIds, selectedFields) {
+  async function exportApps(
+    filePath: string,
+    appIds?: string[],
+    selectedFields?: string[],
+  ): Promise<void> {
     try {
-      const themeStore = useThemeStore();
+      const themeStore = useThemeStore() as unknown as ThemeStoreLike;
       const appsToExport =
         appIds && appIds.length > 0
-          ? apps.value.filter((a) => appIds.includes(a.id))
+          ? apps.value.filter((a: AppConfig) => appIds.includes(a.id))
           : apps.value;
 
       // Map apps to objects with localized display name keys (filter fields if selected)
-      const localizedApps = appsToExport.map((app) =>
+      const localizedApps = appsToExport.map((app: AppConfig) =>
         appToExportRow(app, themeStore, selectedFields),
       );
 
@@ -182,27 +220,31 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function exportAppsXlsx(filePath, appIds, selectedFields) {
+  async function exportAppsXlsx(
+    filePath: string,
+    appIds?: string[],
+    selectedFields?: string[],
+  ): Promise<void> {
     const XLSX = await import("xlsx");
-    const themeStore = useThemeStore();
+    const themeStore = useThemeStore() as unknown as ThemeStoreLike;
     const appsToExport =
       appIds && appIds.length > 0
-        ? apps.value.filter((a) => appIds.includes(a.id))
+        ? apps.value.filter((a: AppConfig) => appIds.includes(a.id))
         : apps.value;
 
     // Get all headers, then filter by selected fields if provided
     const allHeaders = getExportHeaders(themeStore);
     let headers = allHeaders;
-    let selectedIndices = null;
+    let selectedIndices: number[] | null = null;
     if (selectedFields) {
       selectedIndices = EXPORT_FIELD_KEYS.map((key, i) => ({ key, i }))
         .filter(({ key }) => selectedFields.includes(key))
         .map(({ i }) => i);
-      headers = selectedIndices.map((i) => allHeaders[i]);
+      headers = selectedIndices.map((i: number) => allHeaders[i]);
     }
 
-    const data = appsToExport.map((app) => {
-      const allValues = [
+    const data = appsToExport.map((app: AppConfig) => {
+      const allValues: (string | number | null)[] = [
         app.name,
         app.version,
         app.download_url,
@@ -219,7 +261,7 @@ export const useAppStore = defineStore("app", () => {
         app.file_size != null ? app.file_size : "",
       ];
       return selectedIndices
-        ? selectedIndices.map((i) => allValues[i])
+        ? selectedIndices.map((i: number) => allValues[i])
         : allValues;
     });
 
@@ -269,8 +311,8 @@ export const useAppStore = defineStore("app", () => {
    * and a keyword-based fallback.
    */
   // Map from any known localized header (lowercased) to the canonical DB field name
-  function mapHeaderToField(header) {
-    const KNOWN_HEADERS = {
+  function mapHeaderToField(header: unknown): string | null {
+    const KNOWN_HEADERS: Record<string, string[]> = {
       name: [
         "app name",
         "application name",
@@ -330,7 +372,7 @@ export const useAppStore = defineStore("app", () => {
         "ファイルサイズ",
       ],
     };
-    const KEYWORDS = {
+    const KEYWORDS: Record<string, string[]> = {
       name: ["name", "app"],
       version: ["version"],
       download_url: ["download", "url"],
@@ -363,8 +405,10 @@ export const useAppStore = defineStore("app", () => {
   }
 
   // Map an object with localized display-name keys to one with canonical DB field names
-  function mapJsonToDbFields(jsonObj) {
-    const result = {};
+  function mapJsonToDbFields(
+    jsonObj: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(jsonObj)) {
       const field = mapHeaderToField(key);
       if (field) {
@@ -374,8 +418,8 @@ export const useAppStore = defineStore("app", () => {
     return result;
   }
 
-  function findColumnIndex(headerRow, field) {
-    const KNOWN_HEADERS = {
+  function findColumnIndex(headerRow: unknown[], field: string): number {
+    const KNOWN_HEADERS: Record<string, string[]> = {
       name: ["App Name", "Application Name", "应用名称", "アプリケーション名"],
       version: ["Version", "版本", "版本号", "バージョン"],
       download_url: ["Download URL", "下载URL", "下载地址", "ダウンロードURL"],
@@ -420,7 +464,7 @@ export const useAppStore = defineStore("app", () => {
       ],
       file_size: ["File Size", "文件大小", "ファイルサイズ"],
     };
-    const KEYWORDS = {
+    const KEYWORDS: Record<string, string[]> = {
       name: ["name", "app"],
       version: ["version"],
       download_url: ["url", "download"],
@@ -438,7 +482,7 @@ export const useAppStore = defineStore("app", () => {
     // 1. Try exact match against known headers (case-insensitive)
     const knownHeaders = KNOWN_HEADERS[field] || [];
     const lowerHeaders = knownHeaders.map((h) => h.toLowerCase());
-    let idx = headerRow.findIndex((h) => {
+    let idx = headerRow.findIndex((h: unknown) => {
       if (h == null) return false;
       return lowerHeaders.includes(String(h).toLowerCase().trim());
     });
@@ -447,7 +491,7 @@ export const useAppStore = defineStore("app", () => {
     // 2. Fall back to keyword matching
     const kw = KEYWORDS[field] || [];
     if (kw.length > 0) {
-      idx = headerRow.findIndex((h) => {
+      idx = headerRow.findIndex((h: unknown) => {
         if (h == null) return false;
         const header = String(h).toLowerCase();
         return kw.some((keyword) => header.includes(keyword));
@@ -456,12 +500,14 @@ export const useAppStore = defineStore("app", () => {
     return idx;
   }
 
-  async function importAppsXlsx(filePath) {
+  async function importAppsXlsx(
+    filePath: string | ArrayBuffer,
+  ): Promise<{ imported: number; updated: number; skipped: number }> {
     const XLSX = await import("xlsx");
 
-    let fileData;
+    let fileData: Uint8Array | ArrayBuffer;
     if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
-      const base64Data = await invoke("read_binary_file", { filePath });
+      const base64Data: string = await invoke("read_binary_file", { filePath });
       const binaryStr = atob(base64Data);
       const bytes = new Uint8Array(binaryStr.length);
       for (let i = 0; i < binaryStr.length; i++) {
@@ -469,12 +515,12 @@ export const useAppStore = defineStore("app", () => {
       }
       fileData = bytes;
     } else {
-      fileData = filePath; // In browser mode, filePath is an ArrayBuffer
+      fileData = filePath as ArrayBuffer; // In browser mode, filePath is an ArrayBuffer
     }
 
     const wb = XLSX.read(fileData, { type: "array" });
     const ws = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json(ws, { header: 1 });
+    const rows: unknown[][] = XLSX.utils.sheet_to_json(ws, { header: 1 });
     if (rows.length < 2) {
       throw new Error("文件中没有数据");
     }
@@ -501,44 +547,55 @@ export const useAppStore = defineStore("app", () => {
 
     for (let i = 1; i < rows.length; i++) {
       const row = rows[i];
-      const name = row[nameIdx] || "";
+      const name = (row[nameIdx] as string) || "";
       if (!name) continue;
       const now = new Date().toISOString();
-      const app = {
-        id: row[nameIdx + "_id"] || crypto.randomUUID(),
+      const app: AppConfig = {
+        id: (row[nameIdx + "_id"] as string) || crypto.randomUUID(),
         name: capitalizeName(name),
-        version: (row[versionIdx] || "1.0.0").toString(),
-        download_url: row[urlIdx] || "",
-        category: (row[categoryIdx] || "other").toString(),
-        platform: (row[platformIdx] || "windows").toString(),
-        description: row[descIdx] ? row[descIdx].toString() : null,
-        author: row[authorIdx] ? row[authorIdx].toString() : null,
-        homepage_url: row[homepageIdx] ? row[homepageIdx].toString() : null,
-        file_hash: row[hashIdx]
-          ? stripHashPrefix(row[hashIdx].toString())
-          : null,
-        silent_args: row[silentIdx] ? row[silentIdx].toString() : null,
+        version: ((row[versionIdx] as string) || "1.0.0").toString(),
+        download_url: (row[urlIdx] as string) || "",
+        category: ((row[categoryIdx] as string) || "other").toString(),
+        platform: ((row[platformIdx] as string) || "windows").toString(),
+        description: row[descIdx] ? String(row[descIdx]) : null,
+        author: row[authorIdx] ? String(row[authorIdx]) : null,
+        homepage_url: row[homepageIdx] ? String(row[homepageIdx]) : null,
+        file_hash: row[hashIdx] ? stripHashPrefix(String(row[hashIdx])) : null,
+        silent_args: row[silentIdx] ? String(row[silentIdx]) : null,
         download_type:
           downloadTypeIdx >= 0
-            ? (row[downloadTypeIdx] || "exe").toString()
+            ? ((row[downloadTypeIdx] as string) || "exe").toString()
             : "exe",
         download_dir:
-          downloadDirIdx >= 0 ? (row[downloadDirIdx] || "").toString() : null,
+          downloadDirIdx >= 0
+            ? ((row[downloadDirIdx] as string) || "").toString()
+            : null,
         install_dir:
-          installDirIdx >= 0 ? (row[installDirIdx] || "").toString() : null,
-        file_size: row[sizeIdx] ? parseInt(row[sizeIdx]) || null : null,
+          installDirIdx >= 0
+            ? ((row[installDirIdx] as string) || "").toString()
+            : null,
+        file_size: row[sizeIdx] ? parseInt(String(row[sizeIdx])) || null : null,
         icon_url: null,
         created_at: now,
         updated_at: now,
       };
 
+      // Auto-detect homepage URL from download URL if not provided
+      if (!app.homepage_url && app.download_url) {
+        const homepageMatch = app.download_url.match(/^(https?:\/\/[^\/]+)/);
+        if (homepageMatch) app.homepage_url = homepageMatch[1];
+      }
+
       // Look up by name: if an app with the same name exists, update it (merge non-empty different fields)
       const existingApp = apps.value.find(
-        (a) => a.name.toLowerCase() === app.name.toLowerCase(),
+        (a: AppConfig) => a.name.toLowerCase() === app.name.toLowerCase(),
       );
       if (existingApp) {
         app.id = existingApp.id;
-        const mergedApp = mergeAppData(existingApp, app);
+        const mergedApp = mergeAppData(
+          existingApp as unknown as Record<string, unknown>,
+          app as unknown as Record<string, unknown>,
+        );
         await invoke("update_app", { app: mergedApp });
         updated++;
       } else {
@@ -551,12 +608,15 @@ export const useAppStore = defineStore("app", () => {
     return { imported, updated, skipped: 0 };
   }
 
-  async function downloadTemplate(format, dirPath) {
-    const themeStore = useThemeStore();
+  async function downloadTemplate(
+    format: string,
+    dirPath?: string,
+  ): Promise<void> {
+    const themeStore = useThemeStore() as unknown as ThemeStoreLike;
     if (format === "json") {
       const headers = getExportHeaders(themeStore);
-      const emptyApp = {};
-      headers.forEach((h) => {
+      const emptyApp: Record<string, string> = {};
+      headers.forEach((h: string) => {
         emptyApp[h] = "";
       });
       const template = {
@@ -584,7 +644,7 @@ export const useAppStore = defineStore("app", () => {
     } else {
       const XLSX = await import("xlsx");
       const headers = getExportHeaders(themeStore);
-      const sampleRow = [
+      const sampleRow: (string | number)[] = [
         "Example App",
         "1.0.0",
         "https://example.com/download/app.exe",
@@ -632,16 +692,19 @@ export const useAppStore = defineStore("app", () => {
     }
   }
 
-  async function importApps(filePath, fileContent) {
+  async function importApps(
+    filePath: string,
+    fileContent?: string,
+  ): Promise<{ imported: number; updated: number; skipped: number }> {
     try {
-      let json;
+      let json: string;
       if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
         // Tauri mode: read file content on the frontend side
-        const content = await invoke("read_text_file", { filePath });
+        const content: string = await invoke("read_text_file", { filePath });
         json = content;
       } else {
         // Browser mode: fileContent is the raw text
-        json = fileContent;
+        json = fileContent as string;
       }
 
       const data = JSON.parse(json);
@@ -655,42 +718,51 @@ export const useAppStore = defineStore("app", () => {
 
       for (const rawApp of data.apps) {
         // Map localized display-name keys to canonical DB field names
-        const mapped = mapJsonToDbFields(rawApp);
+        const mapped = mapJsonToDbFields(rawApp as Record<string, unknown>);
 
         // Build the app config with defaults for missing fields
-        const app = {
-          id: mapped.id || crypto.randomUUID(),
-          name: capitalizeName(mapped.name || ""),
-          version: mapped.version || "1.0.0",
-          download_url: mapped.download_url || "",
-          description: mapped.description || null,
-          icon_url: mapped.icon_url || null,
+        const app: AppConfig = {
+          id: (mapped.id as string) || crypto.randomUUID(),
+          name: capitalizeName((mapped.name as string) || ""),
+          version: (mapped.version as string) || "1.0.0",
+          download_url: (mapped.download_url as string) || "",
+          description: (mapped.description as string) || null,
+          icon_url: (mapped.icon_url as string) || null,
           file_size:
             mapped.file_size != null
-              ? parseInt(mapped.file_size) || null
+              ? parseInt(String(mapped.file_size)) || null
               : null,
-          category: mapped.category || "other",
-          author: mapped.author || null,
-          homepage_url: mapped.homepage_url || null,
-          file_hash: stripHashPrefix(mapped.file_hash) || null,
-          silent_args: mapped.silent_args || null,
-          platform: mapped.platform || "windows",
-          download_type: mapped.download_type || "exe",
-          download_dir: mapped.download_dir || null,
-          install_dir: mapped.install_dir || null,
-          created_at: mapped.created_at || now,
+          category: (mapped.category as string) || "other",
+          author: (mapped.author as string) || null,
+          homepage_url: (mapped.homepage_url as string) || null,
+          file_hash: stripHashPrefix(mapped.file_hash as string) || null,
+          silent_args: (mapped.silent_args as string) || null,
+          platform: (mapped.platform as string) || "windows",
+          download_type: (mapped.download_type as string) || "exe",
+          download_dir: (mapped.download_dir as string) || null,
+          install_dir: (mapped.install_dir as string) || null,
+          created_at: (mapped.created_at as string) || now,
           updated_at: now,
         };
+
+        // Auto-detect homepage URL from download URL if not provided
+        if (!app.homepage_url && app.download_url) {
+          const homepageMatch = app.download_url.match(/^(https?:\/\/[^\/]+)/);
+          if (homepageMatch) app.homepage_url = homepageMatch[1];
+        }
 
         if (!app.name) continue;
 
         // Look up by name: if an app with the same name exists, update it (merge non-empty different fields)
         const existingApp = apps.value.find(
-          (a) => a.name.toLowerCase() === app.name.toLowerCase(),
+          (a: AppConfig) => a.name.toLowerCase() === app.name.toLowerCase(),
         );
         if (existingApp) {
           app.id = existingApp.id;
-          const mergedApp = mergeAppData(existingApp, app);
+          const mergedApp = mergeAppData(
+            existingApp as unknown as Record<string, unknown>,
+            app as unknown as Record<string, unknown>,
+          );
           await invoke("update_app", { app: mergedApp });
           updated++;
         } else {

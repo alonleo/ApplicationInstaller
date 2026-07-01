@@ -118,6 +118,9 @@ pub async fn cancel_download(state: State<'_, AppState>, task_id: String) -> Res
     manager.cancel_download(&task_id).await?;
 
     let db = state.db.lock().await;
+    // Delete related installation records first to satisfy foreign key constraint
+    db.delete_installation_by_task_id(&task_id)
+        .map_err(|e| e.to_string())?;
     db.delete_download_task(&task_id)
         .map_err(|e| e.to_string())?;
     drop(db);
@@ -457,6 +460,9 @@ pub async fn install_app(
         info
     };
 
+    let needs_registry_check =
+        install_tool.is_none() && !install_helpers::is_compressed_file(&file_name);
+
     tokio::task::spawn_blocking(move || -> Result<String, String> {
         // If an install tool is configured, use it directly
         if let Some(ref tool) = install_tool {
@@ -521,13 +527,19 @@ pub async fn install_app(
 
             Ok(inst_id)
         } else {
-            // Launch the installer (exe, msi, etc.) with elevated privileges
+            // Launch the installer (exe, msi, etc.) with elevated privileges.
+            // run_elevated now uses -Wait, so this blocks until the installer completes.
+            log::info!(
+                "Launching installer: {:?} (exists: {})",
+                file_path_clone,
+                file_path_clone.exists()
+            );
             install_helpers::run_elevated(&file_path_clone, silent_args.as_deref())?;
+            log::info!("Installer completed for: {:?}", file_path_clone);
 
-            // If create_shortcut is requested for non-compressed installer
-            if create_shortcut {
-                install_helpers::create_desktop_shortcut(&app_name_clone, &file_path_clone)?;
-            }
+            // Don't create shortcut to the installer file; the installer itself
+            // usually creates shortcuts. Creating a shortcut to the downloaded
+            // installer would be confusing.
 
             Ok(inst_id)
         }
@@ -536,16 +548,50 @@ pub async fn install_app(
     .map_err(|e| format!("安装任务执行失败: {}", e))?
     .map_err(|e| e)?;
 
-    // Mark as completed
-    let db = state.db.lock().await;
-    db.mark_installation_completed(&installation_id)
-        .map_err(|e| e.to_string())?;
-    drop(db);
+    // After installer completes, verify via registry (Windows only)
+    let registry_verified = if needs_registry_check {
+        let app_name_check = app_name.clone();
+        tokio::task::spawn_blocking(move || {
+            install_helpers::check_app_installed_via_registry(&app_name_check).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false)
+    } else {
+        // Compressed files and install_tool: skip registry verification
+        true
+    };
+
+    // Mark as completed with verification result
+    {
+        let db = state.db.lock().await;
+        db.mark_installation_completed(&installation_id)
+            .map_err(|e| e.to_string())?;
+        if !registry_verified {
+            // Installer ran but registry verification didn't find the app.
+            // Log a warning but keep status as 'completed' since the installer
+            // itself exited successfully.
+            log::warn!(
+                "Installer completed but no registry entry found for {}",
+                app_name
+            );
+        } else {
+            log::info!("Installation verified via registry: {}", app_name);
+        }
+    }
 
     logger::log_to_db(
         &state.db,
         "INFO",
-        &format!("Installation completed: {}", app_name),
+        &format!(
+            "Installation {}: {} (registry_verified={})",
+            if registry_verified {
+                "completed"
+            } else {
+                "finished (unverified)"
+            },
+            app_name,
+            registry_verified
+        ),
         "install",
     )
     .await;
@@ -730,6 +776,9 @@ async fn install_app_internal(
     let inst_id = installation_id.clone();
     let app_name_clone2 = app_name_clone.clone();
 
+    let needs_registry_check =
+        install_tool.is_none() && !install_helpers::is_compressed_file(&file_name_clone);
+
     tokio::task::spawn_blocking(move || -> Result<String, String> {
         // If an install tool is configured, use it directly
         if let Some(ref tool) = install_tool {
@@ -780,13 +829,17 @@ async fn install_app_internal(
 
             Ok(inst_id)
         } else {
-            // Launch the installer (exe, msi, etc.) with elevated privileges
+            // Launch the installer (exe, msi, etc.) with elevated privileges.
+            // run_elevated now uses -Wait, so this blocks until the installer completes.
+            log::info!(
+                "Launching installer: {:?} (exists: {})",
+                file_path,
+                file_path.exists()
+            );
             install_helpers::run_elevated(&file_path, silent_args.as_deref())?;
+            log::info!("Installer completed for: {:?}", file_path);
 
-            if create_shortcut {
-                install_helpers::create_desktop_shortcut(&app_name_clone, &file_path)?;
-            }
-
+            // Don't create shortcut to the installer file
             Ok(inst_id)
         }
     })
@@ -794,15 +847,46 @@ async fn install_app_internal(
     .map_err(|e| format!("安装任务执行失败: {}", e))?
     .map_err(|e| e)?;
 
-    let db = state.db.lock().await;
-    db.mark_installation_completed(&installation_id)
-        .map_err(|e| e.to_string())?;
-    drop(db);
+    // After installer completes, verify via registry (Windows only)
+    let registry_verified = if needs_registry_check {
+        let app_name_check = app_name_clone2.clone();
+        tokio::task::spawn_blocking(move || {
+            install_helpers::check_app_installed_via_registry(&app_name_check).unwrap_or(false)
+        })
+        .await
+        .unwrap_or(false)
+    } else {
+        true
+    };
+
+    // Mark as completed with verification result
+    {
+        let db = state.db.lock().await;
+        db.mark_installation_completed(&installation_id)
+            .map_err(|e| e.to_string())?;
+        if !registry_verified {
+            log::warn!(
+                "Installer completed but no registry entry found for {}",
+                app_name_clone2
+            );
+        } else {
+            log::info!("Installation verified via registry: {}", app_name_clone2);
+        }
+    }
 
     logger::log_to_db(
         &state.db,
         "INFO",
-        &format!("Installation completed: {}", app_name_clone2),
+        &format!(
+            "Installation {}: {} (registry_verified={})",
+            if registry_verified {
+                "completed"
+            } else {
+                "finished (unverified)"
+            },
+            app_name_clone2,
+            registry_verified
+        ),
         "install",
     )
     .await;
@@ -816,6 +900,15 @@ pub async fn get_installed_apps(
 ) -> Result<Vec<crate::db::models::Installation>, String> {
     let db = state.db.lock().await;
     db.get_installed_apps().map_err(|e| e.to_string())
+}
+
+/// Check if an application is installed by searching the Windows registry.
+///
+/// This is exposed as a Tauri command so the frontend can verify installation status
+/// by looking up the application name in the standard uninstall registry locations.
+#[tauri::command]
+pub async fn check_app_in_registry(app_name: String) -> Result<bool, String> {
+    install_helpers::check_app_installed_via_registry(&app_name)
 }
 
 /// Delete completed install tasks (download task records) and optionally their files.

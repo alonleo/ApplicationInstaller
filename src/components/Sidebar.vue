@@ -30,7 +30,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed } from "vue";
 import { useRoute } from "vue-router";
 import { useThemeStore } from "../stores/theme";
@@ -50,43 +50,46 @@ const activeRoute = computed(() => route.path);
 
 <style scoped>
 .sidebar {
-  width: 80px;
-  background-color: var(--el-bg-color-overlay);
-  border-right: 1px solid var(--el-border-color-light);
+  width: var(--app-sidebar-width);
+  background: var(--app-surface-muted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-right: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow-panel);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
   overflow: hidden;
+  z-index: 10;
 }
 
 .sidebar-header {
-  height: 46px;
+  height: var(--app-titlebar-height);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  padding: 0 var(--app-space-sm);
+  border-bottom: 1px solid var(--app-border);
   flex-shrink: 0;
 }
 
 .logo-wrapper {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: linear-gradient(135deg, var(--el-color-primary) 0%, #7c3aed 100%);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  border-radius: var(--app-radius-squircle);
+  background: var(--app-accent);
+  box-shadow: var(--app-shadow-sm);
   flex-shrink: 0;
 }
 
 .logo-text {
-  font-size: 0.85rem;
-  font-weight: 800;
+  font-size: 0.8125rem;
+  font-weight: 700;
   color: #fff;
-  letter-spacing: 1.5px;
+  letter-spacing: 0.5px;
   line-height: 1;
   user-select: none;
 }
@@ -95,7 +98,7 @@ const activeRoute = computed(() => route.path);
   flex-grow: 1;
   border-right: none;
   --el-menu-bg-color: transparent;
-  padding: 8px 0;
+  padding: var(--app-space-sm) 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -106,14 +109,18 @@ const activeRoute = computed(() => route.path);
   flex-direction: column !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 2px;
-  width: 64px;
-  height: 48px;
+  gap: 3px;
+  width: 56px;
+  height: 52px;
   margin: 2px 0;
-  border-radius: 8px;
-  padding: 4px 0 !important;
+  border-radius: var(--app-radius-md) !important;
+  padding: 6px 0 !important;
   line-height: normal !important;
   text-align: center;
+}
+
+.sidebar-menu .el-menu-item.is-active {
+  background-color: var(--app-accent-muted) !important;
 }
 
 .sidebar-menu .el-menu-item .el-icon {
@@ -122,13 +129,13 @@ const activeRoute = computed(() => route.path);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 20px;
 }
 
 .sidebar-menu .el-menu-item span {
-  font-size: 0.62rem;
-  color: var(--el-text-color-primary);
-  opacity: 0.85;
+  font-size: 0.625rem;
+  font-weight: 500;
+  color: var(--app-text-secondary);
   line-height: 1.2;
   text-align: center;
   width: 100%;
@@ -139,7 +146,7 @@ const activeRoute = computed(() => route.path);
 }
 
 .sidebar-menu .el-menu-item.is-active span {
-  opacity: 1;
-  font-weight: 500;
+  color: var(--app-accent);
+  font-weight: 600;
 }
 </style>

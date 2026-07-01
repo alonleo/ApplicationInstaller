@@ -1,18 +1,18 @@
 <template>
-  <div class="home-view">
-    <div class="page-header">
-      <div class="header-actions">
+  <div class="home-view page-view">
+    <PageHeader stacked>
+      <template #actions>
         <el-input
           v-model="searchQuery"
           :placeholder="themeStore.t('home.searchPlaceholder')"
           clearable
-          style="width: 220px"
+          style="width: 240px"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="categoryFilter" :placeholder="themeStore.t('category.all')" clearable style="width: 140px">
+        <el-select v-model="categoryFilter" :placeholder="themeStore.t('category.all')" clearable style="width: 150px">
           <el-option :label="themeStore.t('category.all')" value="">
             <span>{{ themeStore.t('category.all') }}</span>
           </el-option>
@@ -30,7 +30,7 @@
             <span>{{ cat.label }}</span>
           </el-option>
         </el-select>
-        <el-select v-model="downloadTypeFilter" :placeholder="themeStore.t('downloadType.allTypes')" clearable style="width: 140px">
+        <el-select v-model="downloadTypeFilter" :placeholder="themeStore.t('downloadType.allTypes')" clearable style="width: 150px">
           <el-option :label="themeStore.t('downloadType.allTypes')" value="">
             <span>{{ themeStore.t('downloadType.allTypes') }}</span>
           </el-option>
@@ -48,51 +48,53 @@
             <span>{{ dt.label }}</span>
           </el-option>
         </el-select>
-      </div>
-      <!-- Selection Toolbar -->
-      <div v-if="selectedIds.size > 0" class="selection-toolbar">
-        <span class="selected-count">{{ themeStore.t('home.selectedCount', { count: selectedIds.size }) }}</span>
-        <el-checkbox :model-value="allSelected" @change="toggleSelectAll" size="small" style="margin-left: 8px">
-          {{ themeStore.t(allSelected ? 'home.deselectAll' : 'home.selectAll') }}
-        </el-checkbox>
-        <div class="batch-actions">
-          <el-button type="primary" size="small" @click="handleBatchDownload" :disabled="downloading">
-            <el-icon><Download /></el-icon>
-            {{ themeStore.t('home.batchDownload') }}
-          </el-button>
-          <el-button size="small" @click="showBatchDirDialog = true">
-            <el-icon><FolderOpened /></el-icon>
-            {{ themeStore.t('home.batchSetDirs') }}
-          </el-button>
-          <el-button size="small" @click="clearSelection">
-            <el-icon><Close /></el-icon>
-            {{ themeStore.t('home.clearSelection') }}
-          </el-button>
+      </template>
+      <template v-if="selectedIds.size > 0" #extra>
+        <div class="selection-pill-bar">
+          <span class="selected-count">{{ themeStore.t('home.selectedCount', { count: selectedIds.size }) }}</span>
+          <el-checkbox :model-value="allSelected" @change="toggleSelectAll" size="small">
+            {{ themeStore.t(allSelected ? 'home.deselectAll' : 'home.selectAll') }}
+          </el-checkbox>
+          <div class="batch-actions">
+            <el-button type="primary" size="small" @click="handleBatchDownload" :disabled="downloading">
+              <el-icon><Download /></el-icon>
+              {{ themeStore.t('home.batchDownload') }}
+            </el-button>
+            <el-button size="small" plain @click="showBatchDirDialog = true">
+              <el-icon><FolderOpened /></el-icon>
+              {{ themeStore.t('home.batchSetDirs') }}
+            </el-button>
+            <el-button size="small" text @click="clearSelection">
+              <el-icon><Close /></el-icon>
+              {{ themeStore.t('home.clearSelection') }}
+            </el-button>
+          </div>
         </div>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <div class="home-content" :class="{ 'has-tasks': downloadStore.tasks.length > 0 }">
       <!-- App panel (left) -->
       <div class="app-panel">
-        <!-- Loading -->
-        <div v-if="appStore.loading" class="empty-state">
-          <el-icon class="is-loading" :size="32" color="var(--el-color-primary)">
-            <Loading />
-          </el-icon>
-        </div>
+        <EmptyState v-if="appStore.loading" compact>
+          <template #icon>
+            <el-icon class="is-loading" :size="32" color="var(--app-accent)">
+              <Loading />
+            </el-icon>
+          </template>
+        </EmptyState>
 
-        <!-- Empty state -->
-        <div v-else-if="appStore.apps.length === 0" class="empty-state">
-          <el-icon :size="48" color="var(--el-text-color-secondary)"><Inbox /></el-icon>
-          <p class="empty-text">{{ themeStore.t('home.empty') }}</p>
-        </div>
+        <EmptyState
+          v-else-if="appStore.apps.length === 0"
+          :icon="Box"
+          :title="themeStore.t('home.empty')"
+        />
 
-        <!-- No results -->
-        <div v-else-if="filteredApps.length === 0" class="empty-state">
-          <el-icon :size="48" color="var(--el-text-color-secondary)"><Search /></el-icon>
-          <p class="empty-text">{{ themeStore.t('home.noResults') }}</p>
-        </div>
+        <EmptyState
+          v-else-if="filteredApps.length === 0"
+          :icon="Search"
+          :title="themeStore.t('home.noResults')"
+        />
 
         <!-- App list -->
         <div v-else class="app-list">
@@ -110,12 +112,12 @@
       </div>
 
       <!-- Download Tasks Panel (right) -->
-      <div v-if="downloadStore.tasks.length > 0" class="download-panel">
+      <div v-if="downloadStore.tasks.length > 0" class="download-panel surface-card">
         <div class="panel-header">
           <h3 class="panel-title">
             <el-icon><Download /></el-icon>
             {{ themeStore.t('home.downloadTasks') }}
-            <el-tag size="small" type="primary" style="margin-left: 6px">{{ downloadStore.tasks.length }}</el-tag>
+            <el-tag size="small" type="primary" round style="margin-left: 8px">{{ downloadStore.tasks.length }}</el-tag>
           </h3>
         </div>
         <div class="download-task-list">
@@ -191,7 +193,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { useAppStore } from "../stores/app";
 import { useCategoryStore } from "../stores/category";
@@ -202,12 +204,17 @@ import { useThemeStore } from "../stores/theme";
 import AppCard from "../components/AppCard.vue";
 import AppEditDialog from "../components/AppEditDialog.vue";
 import BatchDirSettingsDialog from "../components/BatchDirSettingsDialog.vue";
+import PageHeader from "../components/PageHeader.vue";
+import EmptyState from "../components/EmptyState.vue";
 import {
   Download,
   VideoPause,
   VideoPlay,
   Refresh,
   Close,
+  Search,
+  Box,
+  Loading,
 } from "@element-plus/icons-vue";
 import { formatSize, formatSpeed } from "../utils/format";
 
@@ -302,6 +309,7 @@ function statusTagType(status) {
     failed: "danger",
     cancelled: "info",
     pending: "info",
+    processing: "primary",
   };
   return map[status] || "info";
 }
@@ -314,17 +322,21 @@ function statusText(status) {
 
 function progressColor(status) {
   const map = {
-    downloading: 'var(--el-color-primary)',
+    downloading: 'var(--app-accent)',
     paused: 'var(--el-color-warning)',
     completed: 'var(--el-color-success)',
+    processing: 'var(--app-accent)',
   };
-  return map[status] || 'var(--el-color-primary)';
+  return map[status] || 'var(--app-accent)';
 }
 
-async function handleCancelTask(taskId) {
-  if (confirm(themeStore.t("download.cancelConfirm"))) {
+async function handleCancelTask(taskId: string) {
+  try {
     await downloadStore.cancelDownload(taskId);
-    toastStore.warning(themeStore.t("download.cancelled"));
+  } catch (e: any) {
+    const msg =
+      typeof e === "string" ? e : e?.message || String(e);
+    toastStore.error(msg || themeStore.t("download.deleteFailed"));
   }
 }
 
@@ -417,65 +429,15 @@ async function executeSingleDownload(app) {
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 16px;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.selection-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 8px 12px;
-  background-color: var(--el-color-primary-light-9);
-  border-radius: 6px;
-  border: 1px solid var(--el-color-primary-light-5);
-}
-
-.selected-count {
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--el-color-primary);
-}
-
-.batch-actions {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  margin-left: auto;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 60px 0;
-}
-
-.empty-text {
-  margin-top: 12px;
-  color: var(--el-text-color-secondary);
-}
-
 .app-list {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: var(--app-space-xs);
 }
 
-/* Home Content Layout (left-right) */
 .home-content {
   display: flex;
-  gap: 16px;
+  gap: var(--app-space-lg);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -487,22 +449,15 @@ async function executeSingleDownload(app) {
   overflow-y: auto;
 }
 
-.home-view {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-}
-
 .task-progress {
   margin: 4px 0;
 }
 
 .indeterminate-progress {
   width: 100%;
-  height: 4px;
+  height: 5px;
   background-color: var(--el-fill-color-light);
-  border-radius: 2px;
+  border-radius: var(--app-radius-pill);
   overflow: hidden;
   position: relative;
   margin: 4px 0;
@@ -514,62 +469,63 @@ async function executeSingleDownload(app) {
   background: linear-gradient(
     90deg,
     var(--el-color-primary-light-3) 0%,
-    var(--el-color-primary) 50%,
+    var(--app-accent) 50%,
     var(--el-color-primary-light-3) 100%
   );
-  border-radius: 2px;
+  border-radius: var(--app-radius-pill);
   animation: indeterminate 1.5s ease-in-out infinite;
 }
 
 @keyframes indeterminate {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(350%);
-  }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
 }
 
 .download-panel {
-  width: 360px;
+  width: 380px;
   flex-shrink: 0;
-  border-left: 1px solid var(--el-border-color-light);
-  padding-left: 16px;
+  padding: var(--app-space-lg);
   height: 100%;
   overflow-y: auto;
 }
 
 .panel-header {
-  margin-bottom: 12px;
+  margin-bottom: var(--app-space-md);
+  padding-bottom: var(--app-space-sm);
+  border-bottom: 1px solid var(--app-border);
 }
 
 .panel-title {
   display: flex;
   align-items: center;
-  font-size: 1rem;
+  gap: var(--app-space-sm);
+  font-size: 0.9375rem;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--app-text-primary);
   margin: 0;
+  letter-spacing: -0.01em;
 }
 
 .download-task-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--app-space-sm);
 }
 
 .download-task-item {
-  padding: 8px 10px;
-  background-color: var(--el-bg-color-overlay);
-  border-radius: 6px;
-  border: 1px solid var(--el-border-color-light);
+  padding: var(--app-space-md);
+  background: var(--el-fill-color-lighter);
+  border-radius: var(--app-radius-md);
+  border: 1px solid var(--app-border);
   display: flex;
   flex-direction: column;
   gap: 6px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .download-task-item:hover {
-  border-color: var(--el-border-color-darker);
+  border-color: var(--app-border-strong);
+  box-shadow: var(--app-shadow-sm);
 }
 
 .task-header {
@@ -580,9 +536,9 @@ async function executeSingleDownload(app) {
 }
 
 .task-file-name {
-  font-weight: 500;
-  font-size: 0.8rem;
-  color: var(--el-text-color-primary);
+  font-weight: 600;
+  font-size: 0.8125rem;
+  color: var(--app-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -600,25 +556,5 @@ async function executeSingleDownload(app) {
   display: flex;
   gap: 4px;
   justify-content: flex-end;
-}
-
-.text-secondary {
-  color: var(--el-text-color-secondary);
-}
-
-.small {
-  font-size: 0.8rem;
-}
-</style>
-
-<!-- Unscoped: el-option teleports to body, so scoped CSS won't work -->
-<style>
-.option-color-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 6px;
-  vertical-align: middle;
 }
 </style>

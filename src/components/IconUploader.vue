@@ -80,7 +80,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, watch } from "vue";
 import { useThemeStore } from "../stores/theme";
 
@@ -217,8 +217,8 @@ function clearIcon() {
 .mode-tabs {
   display: flex;
   gap: 0;
-  border: 1px solid var(--el-border-color);
-  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-md);
   overflow: hidden;
   align-self: flex-start;
 }
@@ -227,11 +227,12 @@ function clearIcon() {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 12px;
-  font-size: 0.8rem;
+  padding: 6px 14px;
+  font-size: 0.8125rem;
+  font-weight: 500;
   border: none;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--app-text-secondary);
   cursor: pointer;
   transition: all 0.2s;
   white-space: nowrap;
@@ -242,20 +243,20 @@ function clearIcon() {
 }
 
 .mode-tab.active {
-  background-color: var(--el-color-primary);
+  background-color: var(--app-accent);
   color: #fff;
 }
 
 /* Drop zone */
 .drop-zone {
   position: relative;
-  border: 2px dashed var(--el-border-color);
-  border-radius: 8px;
-  padding: 8px;
+  border: 2px dashed var(--app-border-strong);
+  border-radius: var(--app-radius-lg);
+  padding: var(--app-space-md);
   text-align: center;
   cursor: pointer;
-  transition: border-color 0.2s, background-color 0.2s;
-  min-height: 72px;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+  min-height: 80px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -264,26 +265,27 @@ function clearIcon() {
 }
 
 .drop-zone:hover {
-  border-color: var(--el-color-primary);
-  background-color: var(--el-color-primary-light-9);
+  border-color: var(--app-accent);
+  background-color: var(--app-accent-muted);
 }
 
 .drop-zone.is-dragover {
-  border-color: var(--el-color-primary);
-  background-color: var(--el-color-primary-light-8);
+  border-color: var(--app-accent);
+  background-color: var(--app-accent-muted-strong);
+  box-shadow: 0 0 0 3px var(--app-accent-muted);
 }
 
 .drop-zone.has-image {
   border-style: solid;
-  border-color: var(--el-border-color-light);
-  padding: 4px;
+  border-color: var(--app-border);
+  padding: var(--app-space-xs);
 }
 
 .preview-img {
   max-width: 100%;
   max-height: 64px;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--app-radius-sm);
 }
 
 .placeholder-icon {
@@ -317,9 +319,9 @@ function clearIcon() {
   max-width: 100%;
   max-height: 48px;
   object-fit: contain;
-  border-radius: 4px;
-  border: 1px solid var(--el-border-color-light);
-  padding: 4px;
+  border-radius: var(--app-radius-sm);
+  border: 1px solid var(--app-border);
+  padding: var(--app-space-xs);
   background-color: var(--el-fill-color-lighter);
 }
 </style>

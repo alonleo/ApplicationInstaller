@@ -1,19 +1,19 @@
 <template>
   <div class="title-bar">
     <div class="title-bar-center">
-      <el-icon size="18" color="var(--el-color-primary)"><Monitor /></el-icon>
+      <el-icon size="18" color="var(--app-accent)"><Monitor /></el-icon>
       <span class="app-title-short">AI</span>
       <span class="app-title-separator">·</span>
-      <el-icon size="16" color="var(--el-color-primary)" class="module-icon">
+      <el-icon size="16" color="var(--app-accent)" class="module-icon">
         <Component :is="moduleIcon" />
       </el-icon>
       <span class="module-name">{{ moduleName }}</span>
     </div>
     <div v-if="isTauri" class="window-controls">
-      <button class="win-btn" @click="minimizeWindow" :title="themeStore.t('common.minimize')">
+      <button class="win-btn win-btn-minimize" @click="minimizeWindow" :title="themeStore.t('common.minimize')">
         <el-icon><Minus /></el-icon>
       </button>
-      <button class="win-btn" @click="maximizeWindow" :title="themeStore.t('common.maximize')">
+      <button class="win-btn win-btn-maximize" @click="maximizeWindow" :title="themeStore.t('common.maximize')">
         <el-icon><FullScreen /></el-icon>
       </button>
       <button class="win-btn win-btn-close" @click="closeWindow" :title="themeStore.t('common.close')">
@@ -23,7 +23,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useThemeStore } from "../stores/theme";
@@ -47,7 +47,7 @@ const moduleIcon = computed(() => {
     Logs: Document,
     Settings: Setting,
   };
-  return iconMap[route.name] || HomeFilled;
+  return iconMap[route.name as string] || HomeFilled;
 });
 
 const moduleName = computed(() => {
@@ -57,12 +57,12 @@ const moduleName = computed(() => {
     DataManage: "titleBar.dataManage",
     Logs: "titleBar.logs",
     Settings: "titleBar.settings",
-  }[route.name] || "titleBar.default";
+  }[route.name as string] || "titleBar.default";
   return themeStore.t(moduleKey);
 });
 
 const isTauri = ref(false);
-const appWindow = ref(null);
+const appWindow = ref<{ minimize: () => void; toggleMaximize: () => void; close: () => void } | null>(null);
 
 async function initTauriWindow() {
   try {
@@ -70,7 +70,6 @@ async function initTauriWindow() {
     appWindow.value = getCurrentWindow();
     isTauri.value = true;
   } catch {
-    // Not running inside Tauri — window controls disabled
     isTauri.value = false;
   }
 }
@@ -92,13 +91,17 @@ function closeWindow() {
 
 <style scoped>
 .title-bar {
-  height: 36px;
-  background-color: var(--el-bg-color-overlay);
-  border-bottom: 1px solid var(--el-border-color-light);
+  height: var(--app-titlebar-height);
+  background: var(--app-surface-muted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow-panel);
   -webkit-app-region: drag;
   flex-shrink: 0;
   padding: 0;
   position: relative;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,7 +113,7 @@ function closeWindow() {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 7px;
   -webkit-app-region: drag;
   padding: 0 120px;
 }
@@ -120,15 +123,15 @@ function closeWindow() {
 }
 
 .app-title-short {
-  font-size: 0.65rem;
+  font-size: 0.6875rem;
   font-weight: 700;
-  color: var(--el-color-primary);
-  letter-spacing: 0.5px;
+  color: var(--app-accent);
+  letter-spacing: 0.3px;
 }
 
 .app-title-separator {
-  font-size: 0.6rem;
-  color: var(--el-text-color-secondary);
+  font-size: 0.625rem;
+  color: var(--app-text-tertiary);
   font-weight: 300;
 }
 
@@ -138,45 +141,54 @@ function closeWindow() {
 }
 
 .module-name {
-  font-size: 0.65rem;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--app-text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  letter-spacing: -0.01em;
 }
 
 .window-controls {
   position: absolute;
-  right: 12px;
+  right: 10px;
   top: 50%;
   transform: translateY(-50%);
   -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
+  gap: 2px;
 }
 
 .win-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 30px;
+  width: 32px;
+  height: 28px;
   border: none;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--app-text-secondary);
   cursor: pointer;
-  border-radius: 4px;
-  transition: color 0.2s ease, background-color 0.2s ease;
+  border-radius: var(--app-radius-sm);
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .win-btn:hover {
-  color: var(--el-text-color-primary);
+  color: var(--app-text-primary);
+}
+
+.win-btn-minimize:hover {
+  background-color: var(--el-fill-color-light);
+}
+
+.win-btn-maximize:hover {
   background-color: var(--el-fill-color-light);
 }
 
 .win-btn-close:hover {
   color: #fff;
-  background-color: var(--el-color-danger);
+  background-color: #ff453a;
 }
 </style>

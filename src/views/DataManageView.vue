@@ -1,18 +1,18 @@
 <template>
-  <div class="data-manage-view">
-    <div class="page-header">
-      <div class="header-actions">
+  <div class="data-manage-view page-view">
+    <PageHeader>
+      <template #actions>
         <el-input
           v-model="searchQuery"
           :placeholder="themeStore.t('dataManage.searchPlaceholder')"
           clearable
-          style="width: 200px"
+          style="width: 220px"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <el-select v-model="categoryFilter" :placeholder="themeStore.t('category.all')" clearable style="width: 140px">
+        <el-select v-model="categoryFilter" :placeholder="themeStore.t('category.all')" clearable style="width: 150px">
           <el-option :label="themeStore.t('category.all')" value="">
             <span>{{ themeStore.t('category.all') }}</span>
           </el-option>
@@ -30,50 +30,52 @@
             <span>{{ cat.label }}</span>
           </el-option>
         </el-select>
-        <el-button type="primary" @click="openAddModal">
-          <el-icon><Plus /></el-icon>
-          {{ themeStore.t('dataManage.addApp') }}
-        </el-button>
-        <el-button @click="appStore.fetchApps()">
-          <el-icon><Refresh /></el-icon>
-          {{ themeStore.t('dataManage.refresh') }}
-        </el-button>
-        <el-button @click="showConfigManage = true">
-          <el-icon><CollectionTag /></el-icon>
-          {{ themeStore.t('configManage.manageTitle') }}
-        </el-button>
-        <el-button @click="handleLoadLocalFile">
-          <el-icon><FolderOpened /></el-icon>
-          {{ themeStore.t('dataManage.loadLocalFile') }}
-        </el-button>
-        <!-- Export button -->
-        <el-button type="primary" @click="showExportDialog = true">
-          <el-icon><Upload /></el-icon>
-          {{ themeStore.t('dataManage.exportApps') }}
-        </el-button>
-        <!-- Import button -->
-        <el-button @click="showImportDialog = true">
-          <el-icon><Download /></el-icon>
-          {{ themeStore.t('dataManage.importApps') }}
-        </el-button>
-      </div>
-    </div>
+        <div class="toolbar-group">
+          <el-button type="primary" @click="openAddModal">
+            <el-icon><Plus /></el-icon>
+            {{ themeStore.t('dataManage.addApp') }}
+          </el-button>
+          <el-button plain @click="appStore.fetchApps()">
+            <el-icon><Refresh /></el-icon>
+            {{ themeStore.t('dataManage.refresh') }}
+          </el-button>
+          <el-button plain @click="showConfigManage = true">
+            <el-icon><CollectionTag /></el-icon>
+            {{ themeStore.t('configManage.manageTitle') }}
+          </el-button>
+          <el-button plain @click="handleLoadLocalFile">
+            <el-icon><FolderOpened /></el-icon>
+            {{ themeStore.t('dataManage.loadLocalFile') }}
+          </el-button>
+        </div>
+        <div class="toolbar-group">
+          <el-button type="primary" plain @click="showExportDialog = true">
+            <el-icon><Upload /></el-icon>
+            {{ themeStore.t('dataManage.exportApps') }}
+          </el-button>
+          <el-button plain @click="showImportDialog = true">
+            <el-icon><Download /></el-icon>
+            {{ themeStore.t('dataManage.importApps') }}
+          </el-button>
+        </div>
+      </template>
+    </PageHeader>
 
-    <!-- Loading -->
-    <div v-if="appStore.loading" class="empty-state">
-      <el-icon class="is-loading" :size="32" color="var(--el-color-primary)">
-        <Loading />
-      </el-icon>
-    </div>
+    <EmptyState v-if="appStore.loading" compact>
+      <template #icon>
+        <el-icon class="is-loading" :size="32" color="var(--app-accent)">
+          <Loading />
+        </el-icon>
+      </template>
+    </EmptyState>
 
-    <!-- Empty state -->
-    <div v-else-if="appStore.apps.length === 0" class="empty-state">
-      <el-icon :size="48" color="var(--el-text-color-secondary)"><Inbox /></el-icon>
-      <p class="empty-text">{{ themeStore.t('dataManage.empty') }}</p>
-    </div>
+    <EmptyState
+      v-else-if="appStore.apps.length === 0"
+      :icon="Box"
+      :title="themeStore.t('dataManage.empty')"
+    />
 
-    <!-- Table -->
-    <div v-else>
+    <div v-else class="table-container surface-card">
       <el-table
         ref="tableRef"
         :data="paginatedApps"
@@ -179,6 +181,7 @@
       :title="themeStore.t('dataManage.exportFieldSelectTitle')"
       width="480px"
       :close-on-click-modal="false"
+      class="app-dialog"
       @open="initExportFieldDialog"
     >
       <div class="field-select-hint">{{ themeStore.t('dataManage.exportFieldSelectHint') }}</div>
@@ -213,6 +216,7 @@
       :title="themeStore.t('dataManage.exportApps')"
       width="400px"
       :close-on-click-modal="false"
+      class="app-dialog"
     >
       <div class="dialog-section">
         <h4 class="dialog-section-title">
@@ -274,6 +278,7 @@
       :title="themeStore.t('dataManage.importApps')"
       width="400px"
       :close-on-click-modal="false"
+      class="app-dialog"
     >
       <div class="dialog-section">
         <h4 class="dialog-section-title">
@@ -311,7 +316,7 @@
       :title="themeStore.t('common.delete')"
       width="400px"
       :close-on-click-modal="false"
-      custom-class="delete-confirm-dialog"
+      custom-class="app-dialog delete-confirm-dialog"
     >
       <div class="delete-confirm-content">
         <el-icon :size="48" color="var(--el-color-warning)" style="display: block; margin: 0 auto 16px;">
@@ -335,6 +340,7 @@
       :title="themeStore.t('dataManage.loadLocalFile')"
       width="550px"
       :close-on-click-modal="false"
+      class="app-dialog"
       @close="handleLocalFileDialogClose"
     >
       <div v-if="localFileData" class="local-file-info">
@@ -398,7 +404,7 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { ElMessageBox } from "element-plus";
 import { invoke } from "@tauri-apps/api/core";
@@ -410,6 +416,9 @@ import { useThemeStore } from "../stores/theme";
 import { WarningFilled } from "@element-plus/icons-vue";
 import ConfigManageDialog from "../components/ConfigManageDialog.vue";
 import AppEditDialog from "../components/AppEditDialog.vue";
+import PageHeader from "../components/PageHeader.vue";
+import EmptyState from "../components/EmptyState.vue";
+import { Box, Loading } from "@element-plus/icons-vue";
 import { formatSize, capitalizeName } from "../utils/format";
 import { v4 as uuidv4 } from "uuid";
 
@@ -672,7 +681,7 @@ const computedAppName = computed(() => {
 async function loadExclusionSettings() {
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     try {
-      const settings = await invoke("get_settings");
+      const settings = await invoke("get_settings") as Record<string, string>;
       localFileExclusionRules.value = settings.name_exclusion_rules || "x64,x86,setup,install,installer";
       localFileCaseSensitive.value = settings.name_exclusion_case_sensitive === "true";
     } catch (e) {
@@ -748,7 +757,7 @@ async function handleLoadLocalFile() {
           },
         ],
         title: themeStore.t("dataManage.loadLocalFile"),
-      });
+      }) as string | { path: string } | null;
       if (!selected) return;
       filePath = typeof selected === "string" ? selected : selected.path;
       if (!filePath) return;
@@ -765,14 +774,14 @@ async function handleLoadLocalFile() {
       input.click();
     });
     if (!fileSelected) return;
-    filePath = fileSelected.name;
+    filePath = (fileSelected as File).name;
   }
 
   // Get file size from the filesystem (Tauri mode only)
   let fileSize = 0;
   if (typeof window !== "undefined" && window.__TAURI_INTERNALS__) {
     try {
-      fileSize = await invoke("get_file_size", { filePath });
+      fileSize = await invoke("get_file_size", { filePath }) as number;
     } catch (e) {
       console.warn("Failed to get file size:", e);
     }
@@ -843,6 +852,9 @@ async function confirmLocalFile() {
   // Add the app to database + create completed download task
   try {
     const now = new Date().toISOString();
+    // Auto-detect homepage URL from download URL if it's a web URL
+    const homepageMatch = filePath.match(/^(https?:\/\/[^\/]+)/);
+    const homepage_url = homepageMatch ? homepageMatch[1] : null;
     await invoke("add_local_file_app", {
       app: {
         id: uuidv4(),
@@ -854,7 +866,7 @@ async function confirmLocalFile() {
         file_size: fileSize > 0 ? fileSize : null,
         category: "other",
         author: null,
-        homepage_url: null,
+        homepage_url,
         file_hash: null,
         silent_args: null,
         platform: "windows",
@@ -987,7 +999,7 @@ async function handleImportFormat(format) {
       const selected = await open({
         multiple: false,
         filters: [{ name: "Excel", extensions: ["xlsx"] }],
-      });
+      }) as string | { path: string } | null;
       if (!selected) return;
       filePath = typeof selected === "string" ? selected : selected.path;
       if (!filePath) return;
@@ -997,7 +1009,7 @@ async function handleImportFormat(format) {
         input.type = "file";
         input.accept = ".xlsx";
         input.onchange = async (e) => {
-          const file = e.target.files[0];
+          const file = (e.target as HTMLInputElement).files[0];
           if (!file) { reject("no file"); return; }
           resolve(await file.arrayBuffer());
         };
@@ -1033,7 +1045,7 @@ async function handleTemplateDownload(format) {
         directory: true,
         multiple: false,
         title: themeStore.t('common.selectDir'),
-      });
+      }) as string | { path: string } | null;
       if (!selected) return;
       dirPath = typeof selected === "string" ? selected : selected.path;
       if (!dirPath) return;
@@ -1057,7 +1069,7 @@ async function handleImportApps() {
             extensions: ["json"],
           },
         ],
-      });
+      }) as string | { path: string } | null;
       if (!selected) return;
       const filePath = typeof selected === "string" ? selected : selected.path;
       if (!filePath) return;
@@ -1086,7 +1098,7 @@ async function handleImportApps() {
       input.type = "file";
       input.accept = ".json";
       input.onchange = async (e) => {
-        const file = e.target.files[0];
+        const file = (e.target as HTMLInputElement).files[0];
         if (!file) return;
         const text = await file.text();
         const confirmed = await ElMessageBox.confirm(
@@ -1116,66 +1128,29 @@ async function handleImportApps() {
 </script>
 
 <style scoped>
-.page-header {
+.toolbar-group {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 16px;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
+  gap: var(--app-space-sm);
   align-items: center;
   flex-wrap: wrap;
 }
 
-.header-actions > * {
-  flex-shrink: 0;
-}
-
-.empty-state {
-  text-align: center;
-  padding: 60px 0;
-}
-
-.empty-text {
-  margin-top: 12px;
-  color: var(--el-text-color-secondary);
+.table-container {
+  padding: var(--app-space-sm);
+  overflow: hidden;
 }
 
 .pagination-wrapper {
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
-}
-
-.d-flex {
-  display: flex;
-}
-
-.align-items-center {
-  align-items: center;
-}
-
-.gap-2 {
-  gap: 8px;
-}
-
-.text-secondary {
-  color: var(--el-text-color-secondary);
-}
-
-.small {
-  font-size: 0.85rem;
+  margin-top: var(--app-space-md);
+  padding: var(--app-space-sm) var(--app-space-md) var(--app-space-md);
 }
 
 .field-checkbox-group {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--app-space-sm);
 }
 
 .field-checkbox-group .el-checkbox {
@@ -1184,9 +1159,9 @@ async function handleImportApps() {
 }
 
 .field-select-hint {
-  margin-bottom: 12px;
-  font-size: 0.9rem;
-  color: var(--el-text-color-secondary);
+  margin-bottom: var(--app-space-md);
+  font-size: 0.875rem;
+  color: var(--app-text-secondary);
 }
 
 .dialog-section {
@@ -1197,34 +1172,35 @@ async function handleImportApps() {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 0 0 8px 0;
-  font-size: 0.95rem;
-  color: var(--el-text-color-primary);
+  margin: 0 0 var(--app-space-sm) 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--app-text-primary);
 }
 
 .dialog-section-hint {
-  margin: 0 0 12px 0;
-  font-size: 0.85rem;
-  color: var(--el-text-color-secondary);
+  margin: 0 0 var(--app-space-md) 0;
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
 }
 
 .format-buttons {
   display: flex;
   justify-content: center;
-  gap: 16px;
-  padding: 8px 0;
+  gap: var(--app-space-lg);
+  padding: var(--app-space-sm) 0;
 }
 
 .format-buttons .el-button {
   flex: 1;
   max-width: 180px;
-  height: 72px;
+  height: 76px;
   display: flex;
   flex-direction: column;
   gap: 6px;
+  border-radius: var(--app-radius-lg) !important;
 }
 
-/* Local File Dialog Styles */
 .local-file-info {
   padding: 4px 0;
 }
@@ -1234,40 +1210,40 @@ async function handleImportApps() {
 }
 
 .exclusion-hint {
-  margin: 0 0 8px 0;
-  font-size: 0.85rem;
-  color: var(--el-text-color-secondary);
+  margin: 0 0 var(--app-space-sm) 0;
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
 }
 
 .exclusion-input-row {
   display: flex;
-  gap: 8px;
+  gap: var(--app-space-sm);
   align-items: center;
 }
 
 .name-preview {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--app-space-md);
   padding: 4px 0;
 }
 
 .preview-label {
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--app-text-primary);
   white-space: nowrap;
 }
-</style>
 
-<!-- Unscoped: el-option teleports to body, so scoped CSS won't work -->
-<style>
-.option-color-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 6px;
-  vertical-align: middle;
+.delete-confirm-content {
+  text-align: center;
+  padding: var(--app-space-sm) 0;
+}
+
+.delete-confirm-text {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--app-text-primary);
+  line-height: 1.5;
 }
 </style>

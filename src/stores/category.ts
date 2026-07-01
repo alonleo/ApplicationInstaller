@@ -1,15 +1,23 @@
 import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { v4 as uuidv4 } from "uuid";
+
+export interface Category {
+  id: string;
+  name: string;
+  description: string | null;
+  color: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export const useCategoryStore = defineStore("category", () => {
-  const categories = ref([]);
+  const categories = ref<Category[]>([]);
   const loading = ref(false);
 
   // Computed: map category name -> category object for quick lookup
   const categoryMap = computed(() => {
-    const map = {};
+    const map: Record<string, Category> = {};
     for (const cat of categories.value) {
       map[cat.name] = cat;
     }
@@ -17,21 +25,21 @@ export const useCategoryStore = defineStore("category", () => {
   });
 
   // Get stored name for a category key
-  function getCategoryName(categoryKey) {
+  function getCategoryName(categoryKey: string): string {
     if (!categoryKey) return "";
     const cat = categoryMap.value[categoryKey];
     return cat ? cat.name : categoryKey;
   }
 
   // Get description for a category
-  function getCategoryDescription(categoryKey) {
+  function getCategoryDescription(categoryKey: string): string {
     if (!categoryKey) return "";
     const cat = categoryMap.value[categoryKey];
     return cat ? cat.description || "" : "";
   }
 
   // Get color for a category
-  function getCategoryColor(categoryKey) {
+  function getCategoryColor(categoryKey: string): string | null {
     if (!categoryKey) return null;
     const cat = categoryMap.value[categoryKey];
     return cat ? cat.color || null : null;
@@ -40,7 +48,7 @@ export const useCategoryStore = defineStore("category", () => {
   async function fetchCategories() {
     loading.value = true;
     try {
-      categories.value = await invoke("get_categories");
+      categories.value = await invoke<Category[]>("get_categories");
     } catch (e) {
       // Fallback: hardcoded defaults when not in Tauri
       console.warn("Failed to fetch categories, using defaults:", e);
@@ -99,7 +107,7 @@ export const useCategoryStore = defineStore("category", () => {
     }
   }
 
-  async function addCategory(category) {
+  async function addCategory(category: Category) {
     try {
       await invoke("add_category", { category });
       await fetchCategories();
@@ -109,7 +117,7 @@ export const useCategoryStore = defineStore("category", () => {
     }
   }
 
-  async function updateCategory(category) {
+  async function updateCategory(category: Category) {
     try {
       await invoke("update_category", { category });
       await fetchCategories();
@@ -119,7 +127,7 @@ export const useCategoryStore = defineStore("category", () => {
     }
   }
 
-  async function deleteCategory(id) {
+  async function deleteCategory(id: string) {
     try {
       await invoke("delete_category", { id });
       await fetchCategories();

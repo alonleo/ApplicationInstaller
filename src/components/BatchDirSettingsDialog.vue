@@ -5,6 +5,7 @@
     width="600px"
     :close-on-click-modal="false"
     top="10vh"
+    class="app-dialog"
     @close="handleClose"
   >
     <div class="batch-info">
@@ -62,7 +63,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, watch } from "vue";
 import { useAppStore } from "../stores/app";
 import { useToastStore } from "../stores/toast";
@@ -121,7 +122,7 @@ async function selectDir(field) {
         directory: true,
         multiple: false,
         title: themeStore.t("common.selectDir"),
-      });
+      }) as string | { path: string } | null;
       if (selected) {
         const path = typeof selected === "string" ? selected : selected.path;
         form[field] = path;
@@ -174,13 +175,13 @@ async function handleSave() {
 .batch-info {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 14px;
-  background-color: var(--el-color-info-light-9);
-  border-radius: 6px;
-  margin-bottom: 16px;
-  font-size: 0.9rem;
-  color: var(--el-text-color-secondary);
+  gap: var(--app-space-sm);
+  padding: var(--app-space-md) var(--app-space-lg);
+  background-color: var(--app-accent-muted);
+  border-radius: var(--app-radius-md);
+  margin-bottom: var(--app-space-lg);
+  font-size: 0.875rem;
+  color: var(--app-text-secondary);
 }
 
 .dir-field-row {

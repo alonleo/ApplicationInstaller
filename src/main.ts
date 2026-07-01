@@ -1,8 +1,11 @@
-import { createApp } from "vue";
+import { createApp, type ComponentPublicInstance } from "vue";
 import { createPinia } from "pinia";
+import "./styles/tokens.css";
+import "./styles/global.css";
 import ElementPlus from "element-plus";
 import "element-plus/dist/index.css";
 import "element-plus/theme-chalk/dark/css-vars.css";
+import "./styles/element-overrides.css";
 import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import App from "./App.vue";
 import router from "./router";
@@ -22,10 +25,17 @@ app.use(router);
 
 // Register global $t for template translations
 const themeStore = useThemeStore(pinia);
-app.config.globalProperties.$t = (key, params) => themeStore.t(key, params);
+app.config.globalProperties.$t = (
+  key: string,
+  params?: Record<string, unknown>,
+) => themeStore.t(key, params);
 
 // Global error handler for better diagnostics
-app.config.errorHandler = (err, instance, info) => {
+app.config.errorHandler = (
+  err: unknown,
+  instance: ComponentPublicInstance | null,
+  info: string,
+) => {
   console.error("[Global Error]", err, info);
 };
 

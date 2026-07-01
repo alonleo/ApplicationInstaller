@@ -1,12 +1,46 @@
 import { defineStore } from "pinia";
-import { ref, computed } from "vue";
+import { ref, computed, type ComputedRef, type Ref } from "vue";
 import zhCnLocale from "element-plus/dist/locale/zh-cn.mjs";
 import enLocale from "element-plus/dist/locale/en.mjs";
 import jaLocale from "element-plus/dist/locale/ja.mjs";
 import { invoke } from "@tauri-apps/api/core";
 
+// Type for i18n translation data (nested key-value pairs)
+interface I18nData {
+  [key: string]: string | I18nData;
+}
+
+// Type for a language entry in seed data
+interface SeedLanguageEntry {
+  name: string;
+  data: I18nData;
+}
+
+// Type for a locale option
+interface LocaleOption {
+  value: string;
+  label: string;
+}
+
+// Type for language entries returned from the database
+interface DbLanguage {
+  code: string;
+  name: string;
+  data: string; // JSON string
+}
+
+// Type for app settings returned from the database
+interface AppSettings {
+  theme?: string;
+  language?: string;
+  window_width?: string;
+  window_height?: string;
+  [key: string]: unknown;
+}
+
 // Seed data for built-in languages — used to populate the database on first startup
-const seedData = {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const seedData: Record<string, SeedLanguageEntry> = {
   "zh-CN": {
     name: "中文 (简体)",
     data: {
@@ -153,6 +187,7 @@ const seedData = {
         retryError: "重试失败",
         completedToast: "下载完成: {name}",
         failedToast: "下载失败: {name} - {error}",
+        deleteFailed: "删除任务失败",
         desktopOnly: "此功能仅在桌面应用中可用",
       },
       dataManage: {
@@ -317,6 +352,7 @@ const seedData = {
         failed: "失败",
         cancelled: "已取消",
         pending: "等待中",
+        processing: "处理中",
         pause: "暂停",
         resume: "继续",
         openFile: "打开文件",
@@ -504,6 +540,7 @@ const seedData = {
         retryError: "Retry failed",
         completedToast: "Download complete: {name}",
         failedToast: "Download failed: {name} - {error}",
+        deleteFailed: "Failed to delete task",
         desktopOnly: "This feature is only available in the desktop app",
       },
       dataManage: {
@@ -674,6 +711,7 @@ const seedData = {
         failed: "Failed",
         cancelled: "Cancelled",
         pending: "Pending",
+        processing: "Processing",
         pause: "Pause",
         resume: "Resume",
         openFile: "Open File",
@@ -862,6 +900,7 @@ const seedData = {
         retryError: "再試行に失敗しました",
         completedToast: "ダウンロード完了: {name}",
         failedToast: "ダウンロード失敗: {name} - {error}",
+        deleteFailed: "タスクの削除に失敗しました",
         desktopOnly: "この機能はデスクトップアプリでのみ利用可能です",
       },
       dataManage: {
@@ -1033,6 +1072,7 @@ const seedData = {
         failed: "失敗",
         cancelled: "キャンセル済み",
         pending: "待機中",
+        processing: "処理中",
         pause: "一時停止",
         resume: "再開",
         openFile: "ファイルを開く",
@@ -1078,31 +1118,38 @@ const seedData = {
 };
 
 // Messages object populated from seed data, then overwritten from the database at runtime
-const messages = {};
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const messages: Record<string, any> = {} as Record<string, any>;
 for (const code of Object.keys(seedData)) {
   messages[code] = seedData[code].data;
 }
 
-const localeMap = {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const localeMap: Record<string, any> = {
   "zh-CN": zhCnLocale,
   "en-US": enLocale,
   "ja-JP": jaLocale,
 };
 
 export const useThemeStore = defineStore("theme", () => {
-  const currentTheme = ref("dark");
-  const resolvedTheme = ref("dark");
-  const currentLocale = ref("zh-CN");
-  const localeObj = computed(
+  const currentTheme: Ref<string> = ref<string>("dark");
+  const resolvedTheme: Ref<string> = ref<string>("dark");
+  const currentLocale: Ref<string> = ref<string>("zh-CN");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const localeObj = computed<any>(
     () => localeMap[currentLocale.value] || zhCnLocale,
   );
-  const customLanguageNames = ref({});
-  const customLanguageCodes = ref([]);
-  const customLanguagesLoaded = ref(false);
+  const customLanguageNames: Ref<Record<string, string>> = ref<
+    Record<string, string>
+  >({});
+  const customLanguageCodes: Ref<string[]> = ref<string[]>([]);
+  const customLanguagesLoaded: Ref<boolean> = ref<boolean>(false);
 
   // Combined list of all available languages from the database
-  const availableLanguages = computed(() => {
-    const list = [];
+  const availableLanguages: ComputedRef<LocaleOption[]> = computed<
+    LocaleOption[]
+  >(() => {
+    const list: LocaleOption[] = [];
     for (const code of customLanguageCodes.value) {
       const displayName = customLanguageNames.value[code] || code;
       list.push({ value: code, label: displayName });
@@ -1110,7 +1157,7 @@ export const useThemeStore = defineStore("theme", () => {
     return list;
   });
 
-  function setLocale(lang) {
+  function setLocale(lang: string): void {
     // Accept any language code that exists in the DB or localeMap
     if (localeMap[lang] || customLanguageCodes.value.includes(lang)) {
       currentLocale.value = lang;
@@ -1119,25 +1166,32 @@ export const useThemeStore = defineStore("theme", () => {
 
   /**
    * Translate a dot-separated key using the current locale.
-   * @param {string} key - e.g. "sidebar.home"
-   * @param {object} params - optional interpolation values, e.g. { name: "Chrome" }
-   * @returns {string}
+   * @param key - e.g. "sidebar.home"
+   * @param params - optional interpolation values, e.g. { name: "Chrome" }
    */
-  function t(key, params = {}) {
-    const msgs = messages[currentLocale.value] || messages["zh-CN"];
-    const value = key
+  function t(key: string, params: Record<string, unknown> = {}): string {
+    const msgs: Record<string, unknown> =
+      (messages[currentLocale.value] as Record<string, unknown>) ||
+      (messages["zh-CN"] as Record<string, unknown>);
+    const value: unknown = key
       .split(".")
-      .reduce((obj, k) => (obj ? obj[k] : undefined), msgs);
+      .reduce<unknown>(
+        (obj, k) =>
+          obj && typeof obj === "object"
+            ? (obj as Record<string, unknown>)[k]
+            : undefined,
+        msgs,
+      );
     if (value === undefined || value === null) return key;
-    if (Object.keys(params).length === 0) return value;
+    if (Object.keys(params).length === 0) return String(value);
     return Object.entries(params).reduce(
-      (str, [k, v]) => str.replace(`{${k}}`, v),
-      value,
+      (str, [k, v]) => str.replace(`{${k}}`, String(v)),
+      String(value),
     );
   }
 
   // Apply resolved theme to <html>
-  function applyTheme(mode) {
+  function applyTheme(mode: string): void {
     resolvedTheme.value = mode;
     if (mode === "dark") {
       document.documentElement.classList.add("dark");
@@ -1147,7 +1201,7 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   // Resolve "system" to actual light/dark
-  function resolveTheme(theme) {
+  function resolveTheme(theme: string): string {
     if (theme === "system") {
       return window.matchMedia("(prefers-color-scheme: dark)").matches
         ? "dark"
@@ -1157,11 +1211,11 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   // System preference change listener
-  let systemMediaQuery = null;
-  function listenSystemPreference() {
+  let systemMediaQuery: MediaQueryList | null = null;
+  function listenSystemPreference(): void {
     if (systemMediaQuery) return;
     systemMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    systemMediaQuery.addEventListener("change", (e) => {
+    systemMediaQuery.addEventListener("change", (e: MediaQueryListEvent) => {
       if (currentTheme.value === "system") {
         applyTheme(e.matches ? "dark" : "light");
       }
@@ -1171,7 +1225,7 @@ export const useThemeStore = defineStore("theme", () => {
   /**
    * Load custom languages from the database.
    */
-  async function loadCustomLanguages() {
+  async function loadCustomLanguages(): Promise<void> {
     if (customLanguagesLoaded.value) return;
     await reloadCustomLanguages();
     customLanguagesLoaded.value = true;
@@ -1181,8 +1235,11 @@ export const useThemeStore = defineStore("theme", () => {
    * Deep merge two objects — fills missing keys from source (template) into target (stored data).
    * The stored data values always take precedence.
    */
-  function deepMerge(target, source) {
-    const result = { ...target };
+  function deepMerge(
+    target: Record<string, unknown>,
+    source: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const result: Record<string, unknown> = { ...target };
     for (const key of Object.keys(source)) {
       if (
         source[key] &&
@@ -1192,7 +1249,10 @@ export const useThemeStore = defineStore("theme", () => {
         typeof target[key] === "object" &&
         !Array.isArray(target[key])
       ) {
-        result[key] = deepMerge(target[key], source[key]);
+        result[key] = deepMerge(
+          target[key] as Record<string, unknown>,
+          source[key] as Record<string, unknown>,
+        );
       } else if (source[key] !== undefined && source[key] !== null) {
         result[key] = source[key];
       }
@@ -1205,9 +1265,11 @@ export const useThemeStore = defineStore("theme", () => {
    * On first run, seeds the database with built-in languages from seedData.
    * All languages (built-in + custom) are stored and managed through the database.
    */
-  async function reloadCustomLanguages() {
+  async function reloadCustomLanguages(): Promise<void> {
     try {
-      const languages = await invoke("get_custom_languages");
+      const languages: DbLanguage[] | null = await invoke<DbLanguage[] | null>(
+        "get_custom_languages",
+      );
 
       // Clear all messages
       for (const code of Object.keys(messages)) {
@@ -1217,12 +1279,12 @@ export const useThemeStore = defineStore("theme", () => {
       customLanguageNames.value = {};
 
       // Use zh-CN seed data as the template to fill in any missing keys
-      const template = getDefaultTemplate();
+      const template: Record<string, unknown> = getDefaultTemplate();
 
       if (!languages || languages.length === 0) {
         // First run — seed the database with built-in languages
         for (const code of Object.keys(seedData)) {
-          const lang = seedData[code];
+          const lang: SeedLanguageEntry = seedData[code];
           try {
             await invoke("save_custom_language", {
               code,
@@ -1234,11 +1296,13 @@ export const useThemeStore = defineStore("theme", () => {
           }
         }
         // Re-fetch after seeding
-        const seededLangs = await invoke("get_custom_languages");
+        const seededLangs: DbLanguage[] | null = await invoke<
+          DbLanguage[] | null
+        >("get_custom_languages");
         if (seededLangs) {
           for (const lang of seededLangs) {
             try {
-              const langData = JSON.parse(lang.data);
+              const langData: Record<string, unknown> = JSON.parse(lang.data);
               // Deep merge with template to fill any missing keys
               messages[lang.code] = deepMerge(
                 JSON.parse(JSON.stringify(template)),
@@ -1258,9 +1322,9 @@ export const useThemeStore = defineStore("theme", () => {
         // Load all languages from DB
         for (const lang of languages) {
           try {
-            const langData = JSON.parse(lang.data);
+            const langData: Record<string, unknown> = JSON.parse(lang.data);
             // Deep merge with template to fill any missing keys (e.g., newly added keys)
-            const merged = deepMerge(
+            const merged: Record<string, unknown> = deepMerge(
               JSON.parse(JSON.stringify(template)),
               langData,
             );
@@ -1276,8 +1340,8 @@ export const useThemeStore = defineStore("theme", () => {
       console.warn("Failed to load languages:", e);
       // Fallback: load seed data directly into messages
       for (const code of Object.keys(seedData)) {
-        const lang = seedData[code];
-        messages[code] = lang.data;
+        const lang: SeedLanguageEntry = seedData[code];
+        messages[code] = lang.data as Record<string, unknown>;
         customLanguageNames.value[code] = lang.name;
         customLanguageCodes.value.push(code);
       }
@@ -1288,9 +1352,9 @@ export const useThemeStore = defineStore("theme", () => {
    * Get the default translation template structure (based on zh-CN).
    * Used by the LanguageEditDialog to initialize the edit form.
    */
-  function getDefaultTemplate() {
+  function getDefaultTemplate(): Record<string, unknown> {
     // Use seed data zh-CN as the template for creating new languages
-    const template = seedData["zh-CN"];
+    const template: SeedLanguageEntry | undefined = seedData["zh-CN"];
     if (template && template.data) {
       return JSON.parse(JSON.stringify(template.data));
     }
@@ -1302,14 +1366,18 @@ export const useThemeStore = defineStore("theme", () => {
    * Check if built-in languages (zh-CN, en-US, ja-JP) exist in the DB
    * and add any that are missing.
    */
-  async function reseedMissingLanguages() {
+  async function reseedMissingLanguages(): Promise<void> {
     try {
-      const languages = await invoke("get_custom_languages");
-      const existingCodes = new Set((languages || []).map((l) => l.code));
+      const languages: DbLanguage[] | null = await invoke<DbLanguage[] | null>(
+        "get_custom_languages",
+      );
+      const existingCodes: Set<string> = new Set(
+        (languages || []).map((l: DbLanguage) => l.code),
+      );
 
       for (const code of Object.keys(seedData)) {
         if (!existingCodes.has(code)) {
-          const lang = seedData[code];
+          const lang: SeedLanguageEntry = seedData[code];
           try {
             await invoke("save_custom_language", {
               code,
@@ -1333,20 +1401,20 @@ export const useThemeStore = defineStore("theme", () => {
   /**
    * Detect system language from the browser/OS locale settings.
    */
-  function detectSystemLanguage() {
-    const browserLang = navigator.language || "en-US";
+  function detectSystemLanguage(): string {
+    const browserLang: string = navigator.language || "en-US";
     if (browserLang.startsWith("zh")) return "zh-CN";
     if (browserLang.startsWith("ja")) return "ja-JP";
     return "en-US";
   }
 
   // Initialize theme from saved value
-  async function initTheme() {
+  async function initTheme(): Promise<void> {
     // Detect the OS/browser locale — used as default if no user preference is saved
-    const systemLang = detectSystemLanguage();
+    const systemLang: string = detectSystemLanguage();
 
     try {
-      const settings = await invoke("get_settings");
+      const settings: AppSettings = await invoke<AppSettings>("get_settings");
       if (settings.theme) {
         setTheme(settings.theme);
       }
@@ -1384,9 +1452,9 @@ export const useThemeStore = defineStore("theme", () => {
     }
     // Browser mode — try localStorage
     try {
-      const saved = localStorage.getItem("app_settings");
+      const saved: string | null = localStorage.getItem("app_settings");
       if (saved) {
-        const settings = JSON.parse(saved);
+        const settings: AppSettings = JSON.parse(saved);
         if (settings.theme) {
           setTheme(settings.theme);
         }
@@ -1407,9 +1475,9 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   // Set theme and apply it
-  function setTheme(theme) {
+  function setTheme(theme: string): void {
     currentTheme.value = theme;
-    const resolved = resolveTheme(theme);
+    const resolved: string = resolveTheme(theme);
     applyTheme(resolved);
     listenSystemPreference();
   }
@@ -1418,7 +1486,7 @@ export const useThemeStore = defineStore("theme", () => {
    * Get translation data for a specific language code.
    * Used by LanguageEditDialog to populate the edit form.
    */
-  function getLanguageData(code) {
+  function getLanguageData(code: string): Record<string, unknown> | undefined {
     return messages[code];
   }
 

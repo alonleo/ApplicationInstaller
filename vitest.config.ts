@@ -6,8 +6,14 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
-    setupFiles: ["./tests/setup.js"],
-    include: ["tests/**/*.{test,spec}.{js,ts}"],
+    setupFiles: ["./tests/setup.ts"],
+    include: ["tests/**/*.{test,spec}.{ts,vue}"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text"],
+      include: ["src/**/*.{ts,vue}"],
+      exclude: ["src/main.ts", "src/router/index.ts"],
+    },
   },
   resolve: {
     alias: {

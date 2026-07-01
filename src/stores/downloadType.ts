@@ -2,13 +2,26 @@ import { defineStore } from "pinia";
 import { ref, computed } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 
+export interface DownloadType {
+  name: string;
+  description: string | null;
+  color: string | null;
+  install_tool: string | null;
+  install_args: string | null;
+}
+
+export interface InstallToolInfo {
+  install_tool: string | null;
+  install_args: string | null;
+}
+
 export const useDownloadTypeStore = defineStore("downloadType", () => {
-  const types = ref([]);
+  const types = ref<DownloadType[]>([]);
   const loading = ref(false);
 
   // Computed: map download type name -> type object for quick lookup
   const typeMap = computed(() => {
-    const map = {};
+    const map: Record<string, DownloadType> = {};
     for (const t of types.value) {
       map[t.name] = t;
     }
@@ -16,14 +29,14 @@ export const useDownloadTypeStore = defineStore("downloadType", () => {
   });
 
   // Get color for a download type
-  function getTypeColor(typeName) {
+  function getTypeColor(typeName: string): string | null {
     if (!typeName) return null;
     const t = typeMap.value[typeName];
     return t ? t.color || null : null;
   }
 
   // Get install tool info for a download type
-  function getInstallToolInfo(typeName) {
+  function getInstallToolInfo(typeName: string): InstallToolInfo {
     if (!typeName) return { install_tool: null, install_args: null };
     const t = typeMap.value[typeName];
     return t
@@ -37,7 +50,7 @@ export const useDownloadTypeStore = defineStore("downloadType", () => {
   async function fetchTypes() {
     loading.value = true;
     try {
-      types.value = await invoke("get_download_types");
+      types.value = await invoke<DownloadType[]>("get_download_types");
     } catch (e) {
       console.error("Failed to fetch download types:", e);
     } finally {
@@ -45,7 +58,13 @@ export const useDownloadTypeStore = defineStore("downloadType", () => {
     }
   }
 
-  async function addType(name, description, color, installTool, installArgs) {
+  async function addType(
+    name: string,
+    description: string | null,
+    color: string | null,
+    installTool: string | null,
+    installArgs: string | null,
+  ) {
     try {
       await invoke("add_download_type", {
         name,
@@ -61,7 +80,7 @@ export const useDownloadTypeStore = defineStore("downloadType", () => {
     }
   }
 
-  async function deleteType(name) {
+  async function deleteType(name: string) {
     try {
       await invoke("delete_download_type", { name });
       await fetchTypes();
@@ -72,11 +91,11 @@ export const useDownloadTypeStore = defineStore("downloadType", () => {
   }
 
   async function updateType(
-    name,
-    description,
-    color,
-    installTool,
-    installArgs,
+    name: string,
+    description: string | null,
+    color: string | null,
+    installTool: string | null,
+    installArgs: string | null,
   ) {
     try {
       await invoke("update_download_type", {

@@ -4,7 +4,7 @@
     :title="themeStore.t('configManage.manageTitle')"
     width="760px"
     :close-on-click-modal="false"
-    custom-class="config-manage-dialog"
+    custom-class="app-dialog config-manage-dialog"
     @open="initDialog"
     @close="handleClose"
   >
@@ -131,7 +131,7 @@
     :title="themeStore.t('common.delete')"
     width="400px"
     :close-on-click-modal="false"
-    custom-class="delete-confirm-dialog"
+    custom-class="app-dialog delete-confirm-dialog"
   >
     <div class="delete-confirm-content">
       <el-icon :size="48" color="var(--el-color-warning)" style="display: block; margin: 0 auto 16px;">
@@ -155,7 +155,7 @@
     :title="themeStore.t('common.delete')"
     width="400px"
     :close-on-click-modal="false"
-    custom-class="delete-confirm-dialog"
+    custom-class="app-dialog delete-confirm-dialog"
   >
     <div class="delete-confirm-content">
       <el-icon :size="48" color="var(--el-color-warning)" style="display: block; margin: 0 auto 16px;">
@@ -179,7 +179,7 @@
     :title="editingCategory ? themeStore.t('categoryManage.editCategory') : themeStore.t('categoryManage.addCategory')"
     width="480px"
     :close-on-click-modal="false"
-    custom-class="category-form-dialog"
+    custom-class="app-dialog category-form-dialog"
     @close="cancelCatForm"
   >
     <el-form :model="catForm" label-position="top" size="small">
@@ -222,7 +222,7 @@
     :title="editingDownloadType ? themeStore.t('downloadType.editType') : themeStore.t('downloadType.addType')"
     width="520px"
     :close-on-click-modal="false"
-    custom-class="download-type-form-dialog"
+    custom-class="app-dialog download-type-form-dialog"
     @close="cancelDtForm"
   >
     <el-form :model="dtForm" label-position="top" size="small">
@@ -270,7 +270,7 @@
   </el-dialog>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, reactive, watch, nextTick, watchEffect } from "vue";
 import { useCategoryStore } from "../stores/category";
 import { useDownloadTypeStore } from "../stores/downloadType";
@@ -369,7 +369,7 @@ function updateTableHeights() {
   if (catPane) {
     const toolbar = catPane.querySelector('.tab-toolbar');
     let used = 0;
-    if (toolbar) used += toolbar.offsetHeight || 0;
+    if (toolbar) used += (toolbar as HTMLElement).offsetHeight || 0;
     catTableMaxHeight.value = Math.max(50, available - used - 12);
   }
 
@@ -378,7 +378,7 @@ function updateTableHeights() {
   if (dtPane) {
     const toolbar = dtPane.querySelector('.tab-toolbar');
     let used = 0;
-    if (toolbar) used += toolbar.offsetHeight || 0;
+    if (toolbar) used += (toolbar as HTMLElement).offsetHeight || 0;
     dtTableMaxHeight.value = Math.max(50, available - used - 12);
   }
 }

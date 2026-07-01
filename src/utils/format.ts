@@ -1,12 +1,10 @@
 /**
  * Format bytes to human-readable size string
- * @param {number} bytes
- * @returns {string}
  */
-export function formatSize(bytes) {
+export function formatSize(bytes: number | null | undefined): string {
   if (!bytes) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
-  let size = bytes;
+  let size: number = bytes;
   let unitIndex = 0;
   while (size >= 1024 && unitIndex < units.length - 1) {
     size /= 1024;
@@ -17,31 +15,27 @@ export function formatSize(bytes) {
 
 /**
  * Format bytes per second to speed string
- * @param {number} bytesPerSecond
- * @returns {string}
  */
-export function formatSpeed(bytesPerSecond) {
+export function formatSpeed(bytesPerSecond: number): string {
   return `${formatSize(bytesPerSecond)}/s`;
 }
 
 /**
  * Capitalize the first letter of a string
- * @param {string} name
- * @returns {string}
  */
-export function capitalizeName(name) {
-  if (!name) return name;
+export function capitalizeName(name: string | null | undefined): string {
+  if (!name) return name ?? "";
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /**
  * Merge imported app data with existing app data.
  * Only overwrite fields where the imported value is non-empty and different from the existing value.
- * @param {Object} existingApp - The existing app data from the database
- * @param {Object} importedApp - The imported app data with new values
- * @returns {Object} - Merged app data
  */
-export function mergeAppData(existingApp, importedApp) {
+export function mergeAppData(
+  existingApp: Record<string, unknown>,
+  importedApp: Record<string, unknown>,
+): Record<string, unknown> {
   const result = { ...existingApp };
 
   // String fields (non-nullable with defaults)
@@ -93,10 +87,10 @@ export function mergeAppData(existingApp, importedApp) {
 
 /**
  * Strip common hash algorithm prefixes (sha256:, SHA1:, md5：, etc.) from a hash string.
- * @param {string|null|undefined} hash - The hash string with optional prefix
- * @returns {string|null} - The clean hash without prefix, or null if input was null
  */
-export function stripHashPrefix(hash) {
+export function stripHashPrefix(
+  hash: string | null | undefined,
+): string | null {
   if (hash == null) return null;
   return (
     hash

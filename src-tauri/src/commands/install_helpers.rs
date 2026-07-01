@@ -177,41 +177,146 @@ pub fn create_desktop_shortcut(app_name: &str, target_path: &Path) -> Result<(),
 /// On non-Windows platforms, runs the process directly since elevation is typically not needed.
 #[cfg(target_os = "windows")]
 pub fn run_elevated(file_path: &Path, args: Option<&str>) -> Result<(), String> {
+    use std::io::Read;
+    use std::time::Duration;
+
+    // Verify the file exists before launching
+    if !file_path.exists() {
+        log::error!("Install file not found: {:?}", file_path);
+        return Err("安装文件不存在，请检查文件是否已下载完成".to_string());
+    }
+
     let path_str = file_path.to_string_lossy().replace('\'', "''");
 
+    // Build the PowerShell command. Use -Wait so PowerShell waits for the
+    // elevated installer to complete, allowing us to check the exit code.
+    // The Installer is launched via Start-Process -Verb RunAs with -Wait
+    // so the PowerShell process doesn't exit until the installer finishes.
     let ps_command = if let Some(args_str) = args {
         let escaped_args = args_str.replace('\'', "''");
         format!(
-            "Start-Process -FilePath '{}' -ArgumentList '{}' -Verb RunAs",
+            "Start-Process -FilePath '{}' -ArgumentList '{}' -Verb RunAs -Wait",
             path_str, escaped_args
         )
     } else {
-        format!("Start-Process -FilePath '{}' -Verb RunAs", path_str)
+        format!("Start-Process -FilePath '{}' -Verb RunAs -Wait", path_str)
     };
 
     log::info!("Running elevated: {}", ps_command);
 
-    Command::new("powershell")
+    // Spawn PowerShell with a timeout to prevent hanging indefinitely.
+    // Normal installers complete within minutes, so 10 minutes is safe.
+    let mut child = Command::new("powershell")
         .args(["-NoProfile", "-Command", &ps_command])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|e| format!("启动安装程序失败(需要管理员权限): {}", e))?;
+        .map_err(|e| {
+            log::error!("Failed to start PowerShell: {}", e);
+            "无法启动安装程序，请检查系统是否已安装 PowerShell".to_string()
+        })?;
+
+    // Wait up to 10 minutes for the installer to complete.
+    // Use try_wait in a loop since wait_timeout is not available on all platforms.
+    let deadline = std::time::Instant::now() + Duration::from_secs(600);
+    let exit_status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if std::time::Instant::now() > deadline {
+                    // Timeout - installer is taking too long, kill it
+                    log::error!("Installer timed out after 10 minutes for: {:?}", file_path);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("安装程序执行超时（超过10分钟），已终止安装进程".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            Err(e) => {
+                log::error!("Failed to wait for PowerShell: {}", e);
+                return Err(format!("等待安装程序异常: {}", e));
+            }
+        }
+    };
+
+    if !exit_status.success() {
+        let mut stderr = String::new();
+        let mut stdout = String::new();
+        if let Some(ref mut s) = child.stderr {
+            let _ = s.read_to_string(&mut stderr);
+        }
+        if let Some(ref mut s) = child.stdout {
+            let _ = s.read_to_string(&mut stdout);
+        }
+
+        log::error!(
+            "PowerShell failed (exit {:?}):\nstdout: {}\nstderr: {}",
+            exit_status.code(),
+            stdout.trim(),
+            stderr.trim()
+        );
+
+        let user_msg = if stderr.trim().is_empty() {
+            format!("安装程序异常退出（退出码: {:?}）", exit_status.code())
+        } else {
+            format!("安装程序启动失败: {}", stderr.trim())
+        };
+        return Err(user_msg);
+    }
+
+    log::info!("Installer completed successfully for: {:?}", file_path);
 
     Ok(())
 }
 
 /// Run a process with elevated (administrator) privileges.
 ///
-/// On non-Windows platforms, just runs the process directly.
+/// On non-Windows platforms, runs the installer directly and waits for completion.
 #[cfg(not(target_os = "windows"))]
 pub fn run_elevated(file_path: &Path, args: Option<&str>) -> Result<(), String> {
+    use std::time::Duration;
+
+    if !file_path.exists() {
+        return Err("安装文件不存在，请检查文件是否已下载完成".to_string());
+    }
+
     let mut cmd = Command::new(file_path);
     if let Some(args_str) = args {
         if !args_str.is_empty() {
             cmd.args(args_str.split_whitespace());
         }
     }
-    cmd.spawn()
+
+    let mut child = cmd
+        .spawn()
         .map_err(|e| format!("启动安装程序失败: {}", e))?;
+
+    // Wait up to 10 minutes for the installer to complete.
+    let deadline = std::time::Instant::now() + Duration::from_secs(600);
+    let exit_status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if std::time::Instant::now() > deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err("安装程序执行超时（超过10分钟），已终止安装进程".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            Err(e) => {
+                return Err(format!("等待安装程序异常: {}", e));
+            }
+        }
+    };
+
+    if !exit_status.success() {
+        return Err(format!(
+            "安装程序异常退出（退出码: {:?}）",
+            exit_status.code()
+        ));
+    }
+
     Ok(())
 }
 
@@ -302,4 +407,154 @@ pub fn add_to_user_path(target_dir: &Path) -> Result<(), String> {
         }
         Ok(())
     }
+}
+
+/// Check if an application is installed by searching the Windows registry.
+///
+/// Searches the standard uninstall registry locations:
+/// - HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall
+/// - HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall (32-bit apps on 64-bit)
+/// - HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall
+///
+/// Returns `true` if a registry entry with a matching `DisplayName` is found.
+#[cfg(target_os = "windows")]
+pub fn check_app_installed_via_registry(app_name: &str) -> Result<bool, String> {
+    use std::io;
+    use winreg::enums::*;
+    use winreg::RegKey;
+
+    let app_name_lower = app_name.to_lowercase();
+
+    // Define the registry paths to search
+    let search_paths = [
+        (
+            HKEY_LOCAL_MACHINE,
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        ),
+        (
+            HKEY_LOCAL_MACHINE,
+            "SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        ),
+        (
+            HKEY_CURRENT_USER,
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+        ),
+    ];
+
+    for (hkey, path) in &search_paths {
+        let key = RegKey::predef(*hkey);
+        match key.open_subkey_with_flags(path, KEY_READ) {
+            Ok(subkey) => {
+                // Enumerate all subkeys (each represents an installed app)
+                let subkeys = subkey.enum_keys();
+                for subkey_name in subkeys {
+                    if let Ok(subkey_name) = subkey_name {
+                        if let Ok(app_key) = subkey.open_subkey_with_flags(&subkey_name, KEY_READ) {
+                            // Try to read DisplayName
+                            if let Ok(display_name) = app_key.get_value::<String, _>("DisplayName")
+                            {
+                                if display_name.to_lowercase().contains(&app_name_lower) {
+                                    log::info!(
+                                        "Found installed app '{}' in registry: {}\\{}\\{}",
+                                        display_name,
+                                        if *hkey == HKEY_LOCAL_MACHINE {
+                                            "HKLM"
+                                        } else {
+                                            "HKCU"
+                                        },
+                                        path,
+                                        subkey_name
+                                    );
+                                    return Ok(true);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Err(ref e) if e.kind() == io::ErrorKind::NotFound => {
+                // Path doesn't exist, that's ok - continue to next location
+                continue;
+            }
+            Err(e) => {
+                log::warn!("Failed to open registry key {}\\{}: {}", hkey, path, e);
+                continue;
+            }
+        }
+    }
+
+    log::info!("App '{}' not found in registry uninstall entries", app_name);
+    Ok(false)
+}
+
+/// Stub for non-Windows platforms - always returns false since registry is Windows-only.
+#[cfg(not(target_os = "windows"))]
+pub fn check_app_installed_via_registry(_app_name: &str) -> Result<bool, String> {
+    log::debug!("Registry check skipped - not on Windows");
+    Ok(false)
+}
+
+/// Poll the Windows registry to check if an application was installed successfully.
+///
+/// After launching an elevated installer (which may take time to complete),
+/// this function polls the registry at intervals to detect when the app appears.
+///
+/// # Arguments
+/// * `app_name` - The application name to search for
+/// * `max_wait_secs` - Maximum time to wait in seconds (default: 30)
+/// * `poll_interval_secs` - Interval between polls in seconds (default: 3)
+///
+/// Returns `true` if found within the timeout, `false` otherwise.
+#[cfg(target_os = "windows")]
+pub fn poll_registry_for_installation(
+    app_name: &str,
+    max_wait_secs: u64,
+    poll_interval_secs: u64,
+) -> Result<bool, String> {
+    use std::thread;
+    use std::time::Duration;
+
+    let deadline = std::time::Instant::now() + Duration::from_secs(max_wait_secs);
+
+    // Initial short delay to let the installer start
+    thread::sleep(Duration::from_secs(2));
+
+    while std::time::Instant::now() < deadline {
+        match check_app_installed_via_registry(app_name) {
+            Ok(true) => {
+                log::info!("Registry poll: '{}' found after waiting", app_name);
+                return Ok(true);
+            }
+            Ok(false) => {
+                log::debug!(
+                    "Registry poll: '{}' not yet found, waiting {}s...",
+                    app_name,
+                    poll_interval_secs
+                );
+                thread::sleep(Duration::from_secs(poll_interval_secs));
+            }
+            Err(e) => {
+                log::warn!("Registry poll error: {}", e);
+                thread::sleep(Duration::from_secs(poll_interval_secs));
+            }
+        }
+    }
+
+    log::warn!(
+        "Registry poll: '{}' not found within {}s timeout",
+        app_name,
+        max_wait_secs
+    );
+    Ok(false)
+}
+
+/// Stub for non-Windows platforms.
+#[cfg(not(target_os = "windows"))]
+pub fn poll_registry_for_installation(
+    _app_name: &str,
+    _max_wait_secs: u64,
+    _poll_interval_secs: u64,
+) -> Result<bool, String> {
+    log::debug!("Registry poll skipped - not on Windows");
+    Ok(false)
 }

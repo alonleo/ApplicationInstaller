@@ -1,14 +1,11 @@
 <template>
-  <div class="operation-view">
-    <div class="page-header">
-      <div class="tab-bar">
-        <span class="page-title">
-          <el-icon><Top /></el-icon>
-          {{ themeStore.t('operation.title') }}
-        </span>
-      </div>
-
-      <div class="header-actions">
+  <div class="operation-view page-view">
+    <PageHeader>
+      <span class="page-title">
+        <el-icon><Top /></el-icon>
+        {{ themeStore.t('operation.title') }}
+      </span>
+      <template #actions>
         <el-button
           type="primary"
           :disabled="selectedIds.length === 0 || downloadStore.installing"
@@ -19,12 +16,13 @@
           {{ themeStore.t('install.installSelected') }}
           <span v-if="selectedIds.length > 0" class="selected-count">({{ selectedIds.length }})</span>
         </el-button>
-        <el-button @click="refreshData">
+        <el-button plain @click="refreshData">
           <el-icon><Refresh /></el-icon>
           {{ themeStore.t('common.refresh') }}
         </el-button>
         <el-button
           type="danger"
+          plain
           :disabled="selectedIds.length === 0"
           @click="handleBatchDelete"
         >
@@ -32,25 +30,26 @@
           {{ themeStore.t('install.deleteSelected') }}
           <span v-if="selectedIds.length > 0" class="selected-count">({{ selectedIds.length }})</span>
         </el-button>
-      </div>
-    </div>
+      </template>
+    </PageHeader>
 
     <!-- ================================================================ -->
     <!-- Install Tab Content -->
     <!-- ================================================================ -->
 
-    <!-- Loading -->
-    <div v-if="downloadStore.loading" class="empty-state">
-      <el-icon class="is-loading" :size="32" color="var(--el-color-primary)">
-        <Loading />
-      </el-icon>
-    </div>
+    <EmptyState v-if="downloadStore.loading" compact>
+      <template #icon>
+        <el-icon class="is-loading" :size="32" color="var(--app-accent)">
+          <Loading />
+        </el-icon>
+      </template>
+    </EmptyState>
 
-    <!-- Empty state -->
-    <div v-else-if="installableApps.length === 0" class="empty-state">
-      <el-icon :size="48" color="var(--el-text-color-secondary)"><CircleCheck /></el-icon>
-      <p class="empty-text">{{ themeStore.t('install.empty') }}</p>
-    </div>
+    <EmptyState
+      v-else-if="installableApps.length === 0"
+      :icon="CircleCheck"
+      :title="themeStore.t('install.empty')"
+    />
 
     <!-- Pending apps list -->
     <div v-else class="install-list">
@@ -63,7 +62,7 @@
       </div>
 
       <div v-for="app in paginatedInstallable" :key="app.task_id" class="install-item" :class="{ 'is-installed': app.installed }">
-        <el-card shadow="never" class="install-card" :body-style="{ padding: '12px 16px' }">
+        <el-card shadow="never" class="install-card" :body-style="{ padding: '14px 18px' }">
           <div class="d-flex align-items-center">
             <el-checkbox
               :model-value="selectedIds.includes(app.task_id)"
@@ -141,7 +140,7 @@
       :title="themeStore.t('install.installOptions')"
       width="480px"
       :close-on-click-modal="false"
-      custom-class="install-options-dialog"
+      custom-class="app-dialog install-options-dialog"
       @close="showInstallDialog = false"
     >
       <div class="install-options-content">
@@ -175,7 +174,7 @@
           <div class="install-type-label">
             <el-icon><InfoFilled /></el-icon>
             <span v-if="isCompressed">
-              {{ themeStore.t('install.extractTo') }}: {{ installDir }}
+              {{ themeStore.t('install.extractTo') }}{{ installDir ? ': ' + installDir : '' }}
             </span>
             <span v-else>
               {{ themeStore.t('install.launchInstaller') }}
@@ -211,7 +210,7 @@
       :title="themeStore.t('install.deleteSelected')"
       width="420px"
       :close-on-click-modal="false"
-      custom-class="batch-delete-dialog"
+      custom-class="app-dialog batch-delete-dialog"
     >
       <div class="batch-delete-content">
         <el-icon :size="48" color="var(--el-color-warning)" style="display: block; margin: 0 auto 16px;">
@@ -234,13 +233,16 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { useDownloadStore } from "../stores/download";
+import { useDownloadStore, type PendingApp } from "../stores/download";
 import { useToastStore } from "../stores/toast";
 import { useThemeStore } from "../stores/theme";
+import PageHeader from "../components/PageHeader.vue";
+import EmptyState from "../components/EmptyState.vue";
 import { formatSize } from "../utils/format";
+import { CircleCheck, Loading } from "@element-plus/icons-vue";
 
 const downloadStore = useDownloadStore();
 const toastStore = useToastStore();
@@ -374,7 +376,7 @@ async function confirmBatchDelete() {
       taskIds: taskIds,
       fileNames: fileNames,
       deleteFiles: batchDeleteFiles.value,
-    });
+    }) as { deleted_count: number; file_deleted_count: number };
 
     toastStore.success(
       themeStore.t("install.deleteSuccess", {
@@ -392,11 +394,25 @@ async function confirmBatchDelete() {
   }
 }
 
-function handleSingleInstall(app) {
+async function handleSingleInstall(app: PendingApp) {
   installingApp.value = app;
   batchApps.value = [];
   isCompressed.value = downloadStore.isCompressedApp(app);
-  installDir.value = window.__TAURI_INTERNALS__ ? "应用安装目录" : "应用安装目录";
+
+  // Fetch the actual install directory from settings
+  try {
+    const settings = await invoke<Record<string, unknown>>("get_settings");
+    const dir = (settings.install_dir as string) || "";
+    if (dir) {
+      // Show the base install directory (each app gets its own subfolder)
+      installDir.value = dir;
+    } else {
+      installDir.value = "";
+    }
+  } catch {
+    installDir.value = "";
+  }
+
   installOptions.value = { createShortcut: false, addToPath: false };
   showInstallDialog.value = true;
 }
@@ -407,23 +423,34 @@ async function confirmInstall() {
       await downloadStore.installBatch(batchApps.value, installOptions.value);
       toastStore.success(themeStore.t("install.batchSuccess", { count: batchApps.value.length }));
       selectedIds.value = [];
+    } catch (e) {
+      const msg = extractErrorMessage(e);
+      toastStore.error(themeStore.t("install.batchFailed") + ": " + msg, 5000);
+    } finally {
       showInstallDialog.value = false;
       batchApps.value = [];
       installingApp.value = null;
-    } catch (e) {
-      toastStore.error(themeStore.t("install.batchFailed") + ": " + e);
     }
   } else if (installingApp.value) {
     try {
       await downloadStore.installSingle(installingApp.value, installOptions.value);
       toastStore.success(themeStore.t("install.installSuccess", { name: installingApp.value.app_name }));
       selectedIds.value = selectedIds.value.filter((id) => id !== installingApp.value.task_id);
+    } catch (e) {
+      const msg = extractErrorMessage(e);
+      toastStore.error(themeStore.t("install.installFailed", { name: installingApp.value.app_name }) + ": " + msg, 5000);
+    } finally {
       showInstallDialog.value = false;
       installingApp.value = null;
-    } catch (e) {
-      toastStore.error(themeStore.t("install.installFailed", { name: installingApp.value.app_name }) + ": " + e);
     }
   }
+}
+
+/** Extract a clean user-facing message from an error value */
+function extractErrorMessage(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e instanceof Error) return e.message || String(e);
+  return String(e || "未知错误");
 }
 
 function handleBatchInstall() {
@@ -443,50 +470,12 @@ function handleBatchInstall() {
 </script>
 
 <style scoped>
-.page-header {
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 16px;
-  gap: 12px;
-}
-
-.tab-bar {
-  display: flex;
-  align-items: center;
-}
-
-.page-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 1.1rem;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 .selected-count {
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   margin-left: 2px;
+  opacity: 0.85;
 }
 
-.empty-state {
-  text-align: center;
-  padding: 60px 0;
-}
-
-.empty-text {
-  margin-top: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-/* Install list styles */
 .install-list {
   display: flex;
   flex-direction: column;
@@ -495,31 +484,36 @@ function handleBatchInstall() {
 .select-all-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  margin-bottom: 8px;
-  border-bottom: 1px solid var(--el-border-color-light);
+  gap: var(--app-space-md);
+  padding: var(--app-space-md) var(--app-space-lg);
+  margin-bottom: var(--app-space-md);
+  background: var(--app-surface);
+  border-radius: var(--app-radius-lg);
+  border: 1px solid var(--app-border);
+  box-shadow: var(--app-shadow-sm);
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .total-count {
-  font-size: 0.8rem;
-  color: var(--el-text-color-secondary);
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
 }
 
 .install-item {
-  margin-bottom: 6px;
+  margin-bottom: var(--app-space-sm);
 }
 
 .install-card {
-  --el-card-border-color: var(--el-border-color-light);
-  --el-card-bg-color: var(--el-bg-color-overlay);
+  --el-card-border-color: var(--app-border);
 }
 
 .app-icon {
-  width: 40px;
-  height: 40px;
-  background-color: var(--el-fill-color-lighter);
-  border-radius: 8px;
+  width: 48px;
+  height: 48px;
+  background-color: var(--app-accent-muted);
+  border-radius: var(--app-radius-squircle);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -534,12 +528,13 @@ function handleBatchInstall() {
 }
 
 .app-name {
-  font-weight: 500;
-  font-size: 0.9rem;
-  color: var(--el-text-color-primary);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  color: var(--app-text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  letter-spacing: -0.01em;
 }
 
 .app-meta {
@@ -549,40 +544,12 @@ function handleBatchInstall() {
   flex-wrap: wrap;
 }
 
-.d-flex {
-  display: flex;
-}
-
-.align-items-center {
-  align-items: center;
-}
-
-.justify-content-between {
-  justify-content: space-between;
-}
-
-.flex-grow-1 {
-  flex-grow: 1;
-}
-
-.text-secondary {
-  color: var(--el-text-color-secondary);
-}
-
-.small {
-  font-size: 0.8rem;
-}
-
 .is-installed .install-card {
-  opacity: 0.7;
+  opacity: 0.72;
 }
 
 .is-installed .install-card:hover {
-  opacity: 0.8;
-}
-
-.installed-text {
-  text-decoration: none;
+  opacity: 0.85;
 }
 
 .app-info {
@@ -593,7 +560,6 @@ function handleBatchInstall() {
   gap: 4px;
 }
 
-/* Install Options Dialog Styles */
 .install-options-content {
   padding: 0 4px;
 }
@@ -601,68 +567,67 @@ function handleBatchInstall() {
 .install-app-info {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--app-space-lg);
 }
 
 .install-app-name {
   font-weight: 600;
   font-size: 1rem;
-  color: var(--el-text-color-primary);
+  color: var(--app-text-primary);
 }
 
 .install-app-meta {
   margin-top: 4px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--app-space-sm);
 }
 
 .install-file-type {
-  font-size: 0.8rem;
-  color: var(--el-text-color-secondary);
+  font-size: 0.8125rem;
+  color: var(--app-text-secondary);
 }
 
 .install-type-section {
   display: flex;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: var(--app-space-lg);
 }
 
 .install-type-label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.9rem;
-  color: var(--el-text-color-secondary);
+  font-size: 0.875rem;
+  color: var(--app-text-secondary);
 }
 
 .option-hint {
   font-size: 0.75rem;
-  color: var(--el-text-color-placeholder);
+  color: var(--app-text-tertiary);
   margin-left: 24px;
   margin-top: 2px;
 }
 
 .batch-delete-content {
   text-align: center;
-  padding: 8px 0;
+  padding: var(--app-space-sm) 0;
 }
 
 .delete-confirm-text {
-  margin: 12px 0 20px;
-  font-size: 0.95rem;
-  color: var(--el-text-color-primary);
+  margin: var(--app-space-md) 0 var(--app-space-xl);
+  font-size: 0.9375rem;
+  color: var(--app-text-primary);
   line-height: 1.5;
 }
 
 .pagination-wrapper {
   display: flex;
   justify-content: flex-end;
-  margin-top: 12px;
+  margin-top: var(--app-space-md);
 }
 </style>
 
-<!-- Unscoped: el-dialog teleports to body, scoped CSS won't work -->
 <style>
 .install-options-dialog .el-dialog__body,
 .batch-delete-dialog .el-dialog__body {

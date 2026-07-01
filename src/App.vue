@@ -4,7 +4,7 @@
       <Sidebar />
       <div class="main-content flex-grow-1 d-flex flex-column">
         <TitleBar />
-        <div class="content-area flex-grow-1" style="padding: 1.5rem">
+        <div class="content-area flex-grow-1">
           <router-view />
         </div>
       </div>
@@ -12,7 +12,7 @@
   </el-config-provider>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { onMounted } from "vue";
 import Sidebar from "./components/Sidebar.vue";
 import TitleBar from "./components/TitleBar.vue";
@@ -25,24 +25,23 @@ onMounted(() => {
 });
 </script>
 
-<style>
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  user-select: none;
-  overflow: hidden;
-}
-
+<style scoped>
 .app-container {
   height: 100vh;
   overflow: hidden;
-  background-color: var(--el-bg-color);
-  color: var(--el-text-color-primary);
+  background-color: var(--app-bg);
+  color: var(--app-text-primary);
+  position: relative;
+}
+
+.app-container::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  pointer-events: none;
+  z-index: 100;
+  box-shadow: inset 0 0 0 1px var(--app-border);
 }
 
 .main-content {
@@ -50,47 +49,14 @@ body {
 }
 
 .content-area {
-  background-color: var(--el-bg-color);
+  background-color: var(--app-bg);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, var(--app-accent-muted), transparent),
+    radial-gradient(ellipse 60% 40% at 100% 100%, var(--app-accent-muted), transparent);
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 1.5rem;
-}
-
-.d-flex {
-  display: flex;
-}
-
-.flex-grow-1 {
-  flex-grow: 1;
-}
-
-.flex-column {
-  flex-direction: column;
-}
-
-.overflow-auto {
-  overflow: auto;
-}
-
-/* Thin scrollbar styling */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-thumb {
-  background-color: var(--el-border-color-darker);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-track {
-  background-color: transparent;
-}
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--el-border-color-darker) transparent;
-  -ms-overflow-style: auto;
+  padding: var(--app-content-padding);
+  transition: background-color 0.3s ease;
 }
 </style>
