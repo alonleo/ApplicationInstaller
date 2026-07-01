@@ -132,6 +132,30 @@
             </div>
           </el-form-item>
         </el-card>
+
+        <el-card shadow="never" class="settings-card">
+          <template #header>
+            <span class="settings-card-title">{{ themeStore.t('settings.serverSettings') }}</span>
+          </template>
+          <el-form-item :label="themeStore.t('settings.useServerStorage')">
+            <el-switch v-model="form.use_server_storage" />
+            <span class="form-hint">{{ themeStore.t('settings.useServerStorageHint') }}</span>
+          </el-form-item>
+          <el-form-item :label="themeStore.t('settings.serverUrl')">
+            <el-input v-model="form.server_url" :placeholder="themeStore.t('settings.serverUrlPlaceholder')" :disabled="!form.use_server_storage">
+              <template #append>
+                <el-button @click="testConnection" :loading="testingConnection">
+                  {{ themeStore.t('settings.testConnection') }}
+                </el-button>
+              </template>
+            </el-input>
+            <div class="connection-status" v-if="connectionStatus !== null">
+              <el-tag :type="connectionStatus ? 'success' : 'danger'" size="small">
+                {{ connectionStatus ? themeStore.t('settings.connected') : themeStore.t('settings.disconnected') }}
+              </el-tag>
+            </div>
+          </el-form-item>
+        </el-card>
       </el-form>
     </div>
 
@@ -178,12 +202,16 @@ const form = reactive({
   name_remove_spaces: false,
   show_jump_download_confirm: true,
   show_exit_download_confirm: true,
+  server_url: "http://localhost:8080/api",
+  use_server_storage: false,
 });
 
 const screenWidth = ref(window.screen?.availWidth || 1920);
 const screenHeight = ref(window.screen?.availHeight || 1080);
 
 let initialLoadComplete = false;
+const testingConnection = ref(false);
+const connectionStatus = ref<boolean | null>(null);
 
 function debounce<T extends (...args: unknown[]) => void>(fn: T, delay: number) {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -385,6 +413,30 @@ function getCurrentUserName() {
   }
   return "";
 }
+
+async function testConnection() {
+  testingConnection.value = true;
+  connectionStatus.value = null;
+
+  try {
+    const response = await fetch(form.server_url + "/settings", {
+      method: "GET",
+      signal: AbortSignal.timeout(5000),
+    });
+    connectionStatus.value = response.ok;
+
+    if (response.ok) {
+      toastStore.success(themeStore.t('settings.connectionSuccess'));
+    } else {
+      toastStore.error(themeStore.t('settings.connectionFailed'));
+    }
+  } catch {
+    connectionStatus.value = false;
+    toastStore.error(themeStore.t('settings.connectionFailed'));
+  } finally {
+    testingConnection.value = false;
+  }
+}
 </script>
 
 <style scoped>
@@ -433,5 +485,9 @@ function getCurrentUserName() {
 
 .lang-config-btn {
   flex-shrink: 0;
+}
+
+.connection-status {
+  margin-top: var(--app-space-sm);
 }
 </style>

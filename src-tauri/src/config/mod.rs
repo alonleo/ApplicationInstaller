@@ -18,6 +18,8 @@ pub struct AppSettings {
     pub name_remove_spaces: bool,
     pub show_jump_download_confirm: bool,
     pub show_exit_download_confirm: bool,
+    pub server_url: String,
+    pub use_server_storage: bool,
 }
 
 impl Default for AppSettings {
@@ -38,6 +40,8 @@ impl Default for AppSettings {
             name_remove_spaces: false,
             show_jump_download_confirm: true,
             show_exit_download_confirm: true,
+            server_url: "http://localhost:8080/api".to_string(),
+            use_server_storage: false,
         }
     }
 }
@@ -64,6 +68,8 @@ impl AppSettings {
             name_remove_spaces: get("name_remove_spaces", "false") == "true",
             show_jump_download_confirm: get("show_jump_download_confirm", "true") == "true",
             show_exit_download_confirm: get("show_exit_download_confirm", "true") == "true",
+            server_url: get("server_url", "http://localhost:8080/api"),
+            use_server_storage: get("use_server_storage", "false") == "true",
         }
     }
 
@@ -110,6 +116,11 @@ impl AppSettings {
         map.insert(
             "show_exit_download_confirm".to_string(),
             self.show_exit_download_confirm.to_string(),
+        );
+        map.insert("server_url".to_string(), self.server_url.clone());
+        map.insert(
+            "use_server_storage".to_string(),
+            self.use_server_storage.to_string(),
         );
         map
     }
@@ -218,7 +229,9 @@ mod tests {
         assert_eq!(map.get("name_remove_spaces").unwrap(), "false");
         assert_eq!(map.get("show_jump_download_confirm").unwrap(), "true");
         assert_eq!(map.get("show_exit_download_confirm").unwrap(), "true");
-        assert_eq!(map.len(), 15);
+        assert_eq!(map.get("server_url").unwrap(), "http://localhost:8080/api");
+        assert_eq!(map.get("use_server_storage").unwrap(), "false");
+        assert_eq!(map.len(), 17);
     }
 
     #[test]
@@ -239,6 +252,8 @@ mod tests {
             name_remove_spaces: true,
             show_jump_download_confirm: false,
             show_exit_download_confirm: false,
+            server_url: "http://custom-server:9090/api".to_string(),
+            use_server_storage: true,
         };
 
         let map = original.to_map();
@@ -265,5 +280,7 @@ mod tests {
             restored.show_exit_download_confirm,
             original.show_exit_download_confirm
         );
+        assert_eq!(restored.server_url, original.server_url);
+        assert_eq!(restored.use_server_storage, original.use_server_storage);
     }
 }
