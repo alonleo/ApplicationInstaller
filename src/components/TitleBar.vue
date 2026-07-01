@@ -20,6 +20,37 @@
         <el-icon><Close /></el-icon>
       </button>
     </div>
+
+    <el-dialog
+      v-model="showExitDialog"
+      :title="themeStore.t('exitConfirm.title')"
+      width="420px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="true"
+      @close="onExitDialogClose"
+    >
+      <div class="exit-dialog-content">
+        <p class="exit-dialog-message">
+          {{ themeStore.t('exitConfirm.hasActiveDownloads', { count: activeDownloadCount }) }}
+        </p>
+        <p class="exit-dialog-hint">
+          {{ themeStore.t('exitConfirm.message') }}
+        </p>
+      </div>
+      <template #footer>
+        <div class="exit-dialog-footer">
+          <el-button @click="cancelExit">
+            {{ themeStore.t('exitConfirm.cancel') }}
+          </el-button>
+          <el-button type="warning" @click="pauseAllAndExit">
+            {{ themeStore.t('exitConfirm.pauseAll') }}
+          </el-button>
+          <el-button type="danger" @click="clearAllAndExit">
+            {{ themeStore.t('exitConfirm.clearAll') }}
+          </el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -27,6 +58,9 @@
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import { useThemeStore } from "../stores/theme";
+import { useDownloadStore } from "../stores/download";
+import { useToastStore } from "../stores/toast";
+import { invoke } from "@tauri-apps/api/core";
 import {
   HomeFilled,
   Monitor,
@@ -37,6 +71,8 @@ import {
 } from "@element-plus/icons-vue";
 
 const themeStore = useThemeStore();
+const downloadStore = useDownloadStore();
+const toastStore = useToastStore();
 const route = useRoute();
 
 const moduleIcon = computed(() => {
@@ -63,6 +99,13 @@ const moduleName = computed(() => {
 
 const isTauri = ref(false);
 const appWindow = ref<{ minimize: () => void; toggleMaximize: () => void; close: () => void } | null>(null);
+const showExitDialog = ref(false);
+
+const activeDownloadCount = computed(() => {
+  return downloadStore.tasks.filter(
+    (t) => t.status === "downloading" || t.status === "pending" || t.status === "processing"
+  ).length;
+});
 
 async function initTauriWindow() {
   try {
@@ -84,7 +127,70 @@ function maximizeWindow() {
   appWindow.value?.toggleMaximize();
 }
 
-function closeWindow() {
+async function closeWindow() {
+  // Check if we should show the exit confirmation
+  if (activeDownloadCount.value > 0) {
+    try {
+      const settings = await invoke<Record<string, unknown>>("get_settings");
+      const showConfirm = settings.show_exit_download_confirm !== false;
+      if (showConfirm) {
+        showExitDialog.value = true;
+        return;
+      }
+    } catch {
+      // If we can't get settings, show the dialog anyway
+      showExitDialog.value = true;
+      return;
+    }
+  }
+  appWindow.value?.close();
+}
+
+function cancelExit() {
+  showExitDialog.value = false;
+}
+
+function onExitDialogClose() {
+  // Dialog closed without choosing - do nothing
+}
+
+async function pauseAllAndExit() {
+  showExitDialog.value = false;
+  try {
+    const activeTasks = downloadStore.tasks.filter(
+      (t) => t.status === "downloading" || t.status === "pending" || t.status === "processing"
+    );
+    for (const task of activeTasks) {
+      try {
+        await downloadStore.pauseDownload(task.id);
+      } catch {
+        // Ignore individual pause errors
+      }
+    }
+    toastStore.success(themeStore.t('exitConfirm.pauseSuccess'));
+  } catch {
+    // Ignore errors
+  }
+  appWindow.value?.close();
+}
+
+async function clearAllAndExit() {
+  showExitDialog.value = false;
+  try {
+    const activeTasks = downloadStore.tasks.filter(
+      (t) => t.status === "downloading" || t.status === "pending" || t.status === "processing"
+    );
+    for (const task of activeTasks) {
+      try {
+        await downloadStore.cancelDownload(task.id);
+      } catch {
+        // Ignore individual cancel errors
+      }
+    }
+    toastStore.success(themeStore.t('exitConfirm.clearSuccess'));
+  } catch {
+    // Ignore errors
+  }
   appWindow.value?.close();
 }
 </script>
@@ -190,5 +296,29 @@ function closeWindow() {
 .win-btn-close:hover {
   color: #fff;
   background-color: #ff453a;
+}
+
+.exit-dialog-content {
+  text-align: center;
+  padding: var(--app-space-md) 0;
+}
+
+.exit-dialog-message {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--app-text-primary);
+  margin-bottom: var(--app-space-sm);
+}
+
+.exit-dialog-hint {
+  font-size: 0.875rem;
+  color: var(--app-text-secondary);
+  margin-bottom: 0;
+}
+
+.exit-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--app-space-sm);
 }
 </style>

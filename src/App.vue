@@ -32,16 +32,7 @@ onMounted(() => {
   background-color: var(--app-bg);
   color: var(--app-text-primary);
   position: relative;
-}
-
-.app-container::before {
-  content: '';
-  position: absolute;
-  inset: 0;
   border-radius: 10px;
-  pointer-events: none;
-  z-index: 100;
-  box-shadow: inset 0 0 0 1px var(--app-border);
 }
 
 .main-content {

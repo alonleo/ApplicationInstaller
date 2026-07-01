@@ -11,6 +11,11 @@ body,
     overflow: hidden;
 }
 
+html {
+    border-radius: 10px;
+    overflow: hidden;
+}
+
 body {
     font-family:
         "Plus Jakarta Sans",
@@ -27,6 +32,7 @@ body {
     overflow: hidden;
     background-color: var(--app-bg);
     color: var(--app-text-primary);
+    border-radius: 10px;
 }
 
 /* Utility classes */

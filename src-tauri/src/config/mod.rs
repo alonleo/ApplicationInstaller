@@ -17,6 +17,7 @@ pub struct AppSettings {
     pub name_exclusion_case_sensitive: bool,
     pub name_remove_spaces: bool,
     pub show_jump_download_confirm: bool,
+    pub show_exit_download_confirm: bool,
 }
 
 impl Default for AppSettings {
@@ -36,6 +37,7 @@ impl Default for AppSettings {
             name_exclusion_case_sensitive: false,
             name_remove_spaces: false,
             show_jump_download_confirm: true,
+            show_exit_download_confirm: true,
         }
     }
 }
@@ -61,6 +63,7 @@ impl AppSettings {
             name_exclusion_case_sensitive: get("name_exclusion_case_sensitive", "false") == "true",
             name_remove_spaces: get("name_remove_spaces", "false") == "true",
             show_jump_download_confirm: get("show_jump_download_confirm", "true") == "true",
+            show_exit_download_confirm: get("show_exit_download_confirm", "true") == "true",
         }
     }
 
@@ -103,6 +106,10 @@ impl AppSettings {
         map.insert(
             "show_jump_download_confirm".to_string(),
             self.show_jump_download_confirm.to_string(),
+        );
+        map.insert(
+            "show_exit_download_confirm".to_string(),
+            self.show_exit_download_confirm.to_string(),
         );
         map
     }
@@ -210,7 +217,8 @@ mod tests {
         assert_eq!(map.get("name_exclusion_case_sensitive").unwrap(), "false");
         assert_eq!(map.get("name_remove_spaces").unwrap(), "false");
         assert_eq!(map.get("show_jump_download_confirm").unwrap(), "true");
-        assert_eq!(map.len(), 14);
+        assert_eq!(map.get("show_exit_download_confirm").unwrap(), "true");
+        assert_eq!(map.len(), 15);
     }
 
     #[test]
@@ -230,6 +238,7 @@ mod tests {
             name_exclusion_case_sensitive: true,
             name_remove_spaces: true,
             show_jump_download_confirm: false,
+            show_exit_download_confirm: false,
         };
 
         let map = original.to_map();
@@ -251,6 +260,10 @@ mod tests {
         assert_eq!(
             restored.show_jump_download_confirm,
             original.show_jump_download_confirm
+        );
+        assert_eq!(
+            restored.show_exit_download_confirm,
+            original.show_exit_download_confirm
         );
     }
 }

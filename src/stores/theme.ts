@@ -306,6 +306,17 @@ const seedData: Record<string, SeedLanguageEntry> = {
         nameExclusionCaseSensitive: "区分大小写",
         nameRemoveSpaces: "去除名称空格",
         showJumpDownloadConfirm: "下载时询问是否跳转",
+        showExitDownloadConfirm: "退出时询问下载任务处理",
+      },
+      exitConfirm: {
+        title: "退出确认",
+        hasActiveDownloads: "当前有 {count} 个正在下载的任务",
+        message: "请选择如何处理这些下载任务：",
+        pauseAll: "暂停所有下载",
+        clearAll: "清除所有下载",
+        cancel: "取消",
+        pauseSuccess: "已暂停所有下载任务",
+        clearSuccess: "已清除所有下载任务",
       },
       install: {
         install: "安装",
@@ -663,6 +674,17 @@ const seedData: Record<string, SeedLanguageEntry> = {
         nameExclusionCaseSensitive: "Case Sensitive",
         nameRemoveSpaces: "Remove spaces in name",
         showJumpDownloadConfirm: "Ask to jump when downloading",
+        showExitDownloadConfirm: "Ask about downloads on exit",
+      },
+      exitConfirm: {
+        title: "Exit Confirmation",
+        hasActiveDownloads: "There are {count} active download(s)",
+        message: "How would you like to handle these downloads?",
+        pauseAll: "Pause All Downloads",
+        clearAll: "Clear All Downloads",
+        cancel: "Cancel",
+        pauseSuccess: "All downloads paused",
+        clearSuccess: "All downloads cleared",
       },
       install: {
         install: "Install",
@@ -1025,6 +1047,17 @@ const seedData: Record<string, SeedLanguageEntry> = {
         nameExclusionCaseSensitive: "大文字と小文字を区別",
         nameRemoveSpaces: "名前のスペースを削除",
         showJumpDownloadConfirm: "ダウンロード時に移動確認",
+        showExitDownloadConfirm: "終了時にダウンロード処理を確認",
+      },
+      exitConfirm: {
+        title: "終了確認",
+        hasActiveDownloads: "ダウンロード中のタスクが {count} 件あります",
+        message: "これらのダウンロードタスクの処理方法を選択してください：",
+        pauseAll: "すべての一時停止",
+        clearAll: "すべてクリア",
+        cancel: "キャンセル",
+        pauseSuccess: "すべてのダウンロードを一時停止しました",
+        clearSuccess: "すべてのダウンロードをクリアしました",
       },
       install: {
         install: "インストール",
@@ -1425,17 +1458,29 @@ export const useThemeStore = defineStore("theme", () => {
         setLocale("zh-CN");
       }
 
-      // Apply saved window size on startup
+      // Apply saved window size on startup (clamped to screen dimensions)
       if (settings.window_width && settings.window_height) {
         try {
           const { getCurrentWindow, LogicalSize } =
             await import("@tauri-apps/api/window");
           const appWindow = getCurrentWindow();
+
+          // Get screen dimensions to clamp window size
+          const screenWidth = window.screen?.availWidth || 1920;
+          const screenHeight = window.screen?.availHeight || 1080;
+
+          // Clamp window size to not exceed screen dimensions
+          const clampedWidth = Math.min(
+            parseInt(settings.window_width) || 1500,
+            screenWidth
+          );
+          const clampedHeight = Math.min(
+            parseInt(settings.window_height) || 1150,
+            screenHeight
+          );
+
           await appWindow.setSize(
-            new LogicalSize(
-              parseInt(settings.window_width),
-              parseInt(settings.window_height),
-            ),
+            new LogicalSize(clampedWidth, clampedHeight),
           );
         } catch {
           // Not in Tauri or API not available

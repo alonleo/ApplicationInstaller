@@ -137,6 +137,57 @@ pub async fn cancel_download(state: State<'_, AppState>, task_id: String) -> Res
 }
 
 #[tauri::command]
+pub async fn cancel_all_downloads(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let mut manager = state.download_manager.lock().await;
+    let ids = manager.cancel_all_downloads().await;
+    drop(manager);
+
+    if !ids.is_empty() {
+        let db = state.db.lock().await;
+        for id in &ids {
+            let _ = db.delete_installation_by_task_id(id);
+            let _ = db.delete_download_task(id);
+        }
+        drop(db);
+
+        logger::log_to_db(
+            &state.db,
+            "INFO",
+            &format!("All downloads cancelled on exit: {} tasks", ids.len()),
+            "download",
+        )
+        .await;
+    }
+
+    Ok(ids)
+}
+
+#[tauri::command]
+pub async fn pause_all_downloads(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let mut manager = state.download_manager.lock().await;
+    let ids = manager.pause_all_downloads().await;
+    drop(manager);
+
+    if !ids.is_empty() {
+        let db = state.db.lock().await;
+        for id in &ids {
+            let _ = db.update_download_task_status(id, "paused");
+        }
+        drop(db);
+
+        logger::log_to_db(
+            &state.db,
+            "INFO",
+            &format!("All downloads paused on exit: {} tasks", ids.len()),
+            "download",
+        )
+        .await;
+    }
+
+    Ok(ids)
+}
+
+#[tauri::command]
 pub async fn open_download_folder(state: State<'_, AppState>) -> Result<String, String> {
     let manager = state.download_manager.lock().await;
     let path = manager.get_download_dir().to_string_lossy().to_string();

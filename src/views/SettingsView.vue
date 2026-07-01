@@ -72,6 +72,18 @@
               </el-form-item>
             </el-col>
           </el-row>
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item :label="themeStore.t('settings.showJumpDownloadConfirm')">
+                <el-switch v-model="form.show_jump_download_confirm" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item :label="themeStore.t('settings.showExitDownloadConfirm')">
+                <el-switch v-model="form.show_exit_download_confirm" />
+              </el-form-item>
+            </el-col>
+          </el-row>
         </el-card>
 
         <el-card shadow="never" class="settings-card">
@@ -80,6 +92,9 @@
           </template>
           <el-form-item :label="themeStore.t('settings.autoCheckUpdates')">
             <el-switch v-model="form.auto_check_updates" />
+          </el-form-item>
+          <el-form-item :label="themeStore.t('settings.showExitDownloadConfirm')">
+            <el-switch v-model="form.show_exit_download_confirm" />
           </el-form-item>
           <el-form-item :label="themeStore.t('settings.language')">
             <div class="settings-inline-row">
@@ -162,6 +177,7 @@ const form = reactive({
   name_exclusion_case_sensitive: false,
   name_remove_spaces: false,
   show_jump_download_confirm: true,
+  show_exit_download_confirm: true,
 });
 
 const screenWidth = ref(window.screen?.availWidth || 1920);

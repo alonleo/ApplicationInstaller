@@ -1263,6 +1263,30 @@ impl DownloadManager {
         Ok(())
     }
 
+    pub fn has_active_downloads(&self) -> bool {
+        !self.active_downloads.is_empty()
+    }
+
+    pub async fn cancel_all_downloads(&mut self) -> Vec<String> {
+        let ids: Vec<String> = self.active_downloads.keys().cloned().collect();
+        for id in &ids {
+            if let Some(active) = self.active_downloads.remove(id) {
+                let _ = active.cancel_tx.send(()).await;
+            }
+        }
+        ids
+    }
+
+    pub async fn pause_all_downloads(&mut self) -> Vec<String> {
+        let ids: Vec<String> = self.active_downloads.keys().cloned().collect();
+        for id in &ids {
+            if let Some(active) = self.active_downloads.remove(id) {
+                let _ = active.pause_tx.send(()).await;
+            }
+        }
+        ids
+    }
+
     // NOTE: curl subprocess-based download functions have been removed.
     // All downloads now use reqwest with HTTP Range for multi-threaded segmented downloads,
     // which is faster and more reliable than spawning curl subprocesses.
