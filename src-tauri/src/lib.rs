@@ -94,7 +94,7 @@ pub fn run() {
                     };
 
                     if !has_active {
-                        let _ = window.close();
+                        let _ = window.destroy();
                         return;
                     }
 
@@ -153,7 +153,7 @@ pub fn run() {
                         }
                     }
 
-                    let _ = window.close();
+                    let _ = window.destroy();
                 });
             }
         })

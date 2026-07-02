@@ -1,0 +1,271 @@
+/* Cards */
+.el-card {
+    border: 1px solid var(--app-border) !important;
+    border-radius: var(--app-radius-lg) !important;
+    box-shadow: var(--app-shadow-sm) !important;
+    background-color: var(--app-surface) !important;
+    transition:
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
+}
+
+.el-card:hover {
+    box-shadow: var(--app-shadow-card-hover) !important;
+}
+
+.el-card__header {
+    border-bottom: 1px solid var(--app-border) !important;
+    padding: var(--app-space-md) var(--app-space-lg) !important;
+    font-weight: 600;
+    font-size: 0.9375rem;
+}
+
+/* Buttons */
+.el-button {
+    border-radius: var(--app-radius-md) !important;
+    font-weight: 500;
+    transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease,
+        background-color 0.15s ease !important;
+}
+
+.el-button:active:not(.is-disabled) {
+    transform: scale(0.98);
+}
+
+.el-button--primary {
+    --el-button-bg-color: var(--app-accent);
+    --el-button-border-color: var(--app-accent);
+    --el-button-hover-bg-color: var(--app-accent-hover);
+    --el-button-hover-border-color: var(--app-accent-hover);
+}
+
+.el-button.is-circle {
+    border-radius: 50% !important;
+}
+
+/* Inputs */
+.el-input__wrapper,
+.el-textarea__inner {
+    border-radius: var(--app-radius-md) !important;
+    box-shadow: 0 0 0 1px var(--app-border) inset !important;
+    transition: box-shadow 0.2s ease !important;
+}
+
+.el-input__wrapper:hover,
+.el-textarea__inner:hover {
+    box-shadow: 0 0 0 1px var(--app-border-strong) inset !important;
+}
+
+.el-input__wrapper.is-focus {
+    box-shadow:
+        0 0 0 2px var(--app-accent-muted-strong),
+        0 0 0 1px var(--app-accent) inset !important;
+}
+
+.el-select .el-select__wrapper {
+    border-radius: var(--app-radius-md) !important;
+}
+
+/* Dialogs */
+.app-dialog.el-dialog {
+    border-radius: var(--app-radius-xl) !important;
+    overflow: hidden;
+    box-shadow: var(--app-shadow-lg) !important;
+    border: 1px solid var(--app-border);
+}
+
+.app-dialog .el-dialog__header {
+    padding: var(--app-space-lg) var(--app-space-xl) var(--app-space-md) !important;
+    margin-right: 0 !important;
+}
+
+.app-dialog .el-dialog__title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.app-dialog .el-dialog__body {
+    padding: var(--app-space-md) var(--app-space-xl) !important;
+}
+
+.app-dialog .el-dialog__footer {
+    padding: var(--app-space-md) var(--app-space-xl) var(--app-space-lg) !important;
+}
+
+.el-overlay {
+    backdrop-filter: blur(4px);
+}
+
+/* Table */
+.el-table {
+    --el-table-border-color: var(--app-border);
+    --el-table-header-bg-color: var(
+        --app-fill-color-light,
+        var(--el-fill-color-light)
+    );
+    border-radius: var(--app-radius-lg);
+    overflow: hidden;
+}
+
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+    background: var(--el-fill-color-lighter);
+}
+
+.el-table th.el-table__cell {
+    font-weight: 600;
+    font-size: 0.8125rem;
+}
+
+/* Menu / Sidebar */
+.el-menu-item {
+    transition:
+        background-color 0.2s ease,
+        color 0.2s ease !important;
+}
+
+.el-menu-item.is-active {
+    background-color: var(--app-accent-muted) !important;
+    color: var(--app-accent) !important;
+}
+
+.el-menu-item.is-active .el-icon {
+    color: var(--app-accent) !important;
+}
+
+/* Tags */
+.el-tag {
+    border-radius: var(--app-radius-sm) !important;
+    font-weight: 500;
+}
+
+.el-tag--dark {
+    border: none !important;
+}
+
+/* Progress */
+.el-progress-bar__outer {
+    border-radius: var(--app-radius-pill) !important;
+    background-color: var(--el-fill-color-light) !important;
+}
+
+.el-progress-bar__inner {
+    border-radius: var(--app-radius-pill) !important;
+}
+
+/* Pagination */
+.el-pagination {
+    --el-pagination-button-bg-color: var(--app-surface);
+}
+
+.el-pagination .btn-prev,
+.el-pagination .btn-next,
+.el-pagination .el-pager li {
+    border-radius: var(--app-radius-sm) !important;
+}
+
+/* Form */
+.el-form-item__label {
+    font-weight: 500;
+    color: var(--app-text-secondary);
+}
+
+/* Checkbox / Switch */
+.el-checkbox__inner {
+    border-radius: 5px !important;
+}
+
+/* Divider */
+.el-divider--horizontal {
+    border-top-color: var(--app-border) !important;
+}
+
+/* Message box inherits dialog styling via overlay */
+
+/* Tabs — round pill-style active indicator */
+.el-tabs__item {
+    border-radius: var(--app-radius-sm) !important;
+    transition:
+        color 0.2s ease,
+        background-color 0.2s ease !important;
+}
+
+.el-tabs__item.is-active {
+    color: var(--app-accent) !important;
+    font-weight: 600;
+}
+
+.el-tabs__active-bar {
+    border-radius: 2px !important;
+    background-color: var(--app-accent) !important;
+}
+
+.el-tabs__nav-wrap::after {
+    background-color: var(--app-border) !important;
+}
+
+/* Select dropdown */
+.el-select-dropdown__item {
+    border-radius: var(--app-radius-sm) !important;
+    margin: 2px 6px;
+    padding: 5px 12px !important;
+}
+
+.el-select-dropdown__item.is-selected {
+    font-weight: 600;
+    color: var(--app-accent) !important;
+}
+
+.el-popper.is-light {
+    border-radius: var(--app-radius-lg) !important;
+    box-shadow: var(--app-shadow-lg) !important;
+    border: 1px solid var(--app-border) !important;
+}
+
+/* Radio & Checkbox smoother */
+.el-radio__inner {
+    border-radius: 50% !important;
+}
+
+.el-checkbox__inner {
+    border-radius: 5px !important;
+    transition: all 0.15s ease !important;
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner {
+    background-color: var(--app-accent) !important;
+    border-color: var(--app-accent) !important;
+}
+
+/* Switch */
+.el-switch__core {
+    border-radius: var(--app-radius-pill) !important;
+}
+
+/* Notification / Alert */
+.el-alert {
+    border-radius: var(--app-radius-lg) !important;
+    border: 1px solid var(--app-border) !important;
+}
+
+/* Skeleton */
+.el-skeleton__item {
+    border-radius: var(--app-radius-sm) !important;
+}
+
+/* Avatar */
+.el-avatar {
+    box-shadow: var(--app-shadow-sm) !important;
+}
+
+/* Badge */
+.el-badge__content {
+    border-radius: var(--app-radius-pill) !important;
+}
+
+/* Tooltip */
+.el-tooltip__popper {
+    border-radius: var(--app-radius-md) !important;
+}

@@ -9,6 +9,73 @@ use tauri::Emitter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, Mutex, Semaphore};
 
+/// 下载错误类型枚举，用于区分不同类型的下载错误
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum DownloadErrorType {
+    /// 网络连接错误（无法连接、DNS解析失败等）
+    NetworkError,
+    /// HTTP请求错误（4xx/5xx状态码）
+    HttpError,
+    /// 文件系统错误（无法创建/写入文件）
+    FileError,
+    /// 下载流错误（连接中断）
+    StreamError,
+    /// 文件校验错误（SHA-256不匹配）
+    HashMismatch,
+    /// 下载超时
+    Timeout,
+    /// 分片下载失败
+    SegmentFailed,
+    /// 文件合并失败
+    MergeFailed,
+    /// 未知错误
+    Unknown,
+}
+
+impl DownloadErrorType {
+    /// 获取用户友好的错误消息（中文）
+    pub fn user_message(&self) -> &'static str {
+        match self {
+            Self::NetworkError => "网络连接失败，请检查网络设置后重试",
+            Self::HttpError => "服务器响应错误，请稍后重试或更换下载源",
+            Self::FileError => "文件保存失败，请检查磁盘空间和写入权限",
+            Self::StreamError => "下载连接中断，请检查网络稳定性后重试",
+            Self::HashMismatch => "文件校验失败，下载的文件可能已损坏，请重新下载",
+            Self::Timeout => "下载超时，请检查网络连接后重试",
+            Self::SegmentFailed => "部分分片下载失败，请重试或更换下载源",
+            Self::MergeFailed => "文件合并失败，请重新下载",
+            Self::Unknown => "下载遇到未知错误，请重试",
+        }
+    }
+
+    /// 从错误消息推断错误类型
+    pub fn from_error_message(msg: &str) -> Self {
+        let msg_lower = msg.to_lowercase();
+        if msg_lower.contains("请求失败") || msg_lower.contains("request failed") {
+            Self::NetworkError
+        } else if msg_lower.contains("无法创建文件") || msg_lower.contains("无法打开文件") 
+            || msg_lower.contains("写入文件失败") || msg_lower.contains("cannot create") 
+            || msg_lower.contains("cannot open") || msg_lower.contains("write failed") {
+            Self::FileError
+        } else if msg_lower.contains("下载流错误") || msg_lower.contains("stream error") {
+            Self::StreamError
+        } else if msg_lower.contains("校验失败") || msg_lower.contains("hash mismatch") 
+            || msg_lower.contains("sha-256") {
+            Self::HashMismatch
+        } else if msg_lower.contains("超时") || msg_lower.contains("timeout") {
+            Self::Timeout
+        } else if msg_lower.contains("分片") || msg_lower.contains("segment") {
+            Self::SegmentFailed
+        } else if msg_lower.contains("合并") || msg_lower.contains("merge") 
+            || msg_lower.contains("concatenate") {
+            Self::MergeFailed
+        } else {
+            Self::Unknown
+        }
+    }
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct DownloadProgress {
     pub task_id: String,
@@ -18,6 +85,8 @@ pub struct DownloadProgress {
     pub status: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error_msg: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_type: Option<DownloadErrorType>,
 }
 
 struct ActiveDownload {
@@ -112,8 +181,10 @@ impl DownloadManager {
             .pool_max_idle_per_host(16)
             .tcp_keepalive(std::time::Duration::from_secs(30))
             .connect_timeout(std::time::Duration::from_secs(30))
-            .timeout(std::time::Duration::from_secs(300))
+            // 移除全局 timeout，因为它会中断正在进行的流式下载
+            // 超时检测已在各个下载函数中通过 progress tracking 实现
             .http2_adaptive_window(true)
+            .user_agent("ApplicationInstaller/1.0")
             .build()
             .expect("Failed to create HTTP client");
         DownloadManager {
@@ -168,6 +239,7 @@ impl DownloadManager {
                 speed: 0.0,
                 status: status.to_string(),
                 error_msg,
+                error_type: None,
             },
         );
     }
@@ -353,6 +425,8 @@ impl DownloadManager {
         pause_rx: &mut mpsc::Receiver<()>,
     ) {
         let task_id_clone = task_id.to_string();
+        let max_retries = 5;
+        let mut retry_count = 0;
 
         // Emit initial progress immediately so UI shows we are downloading
         Self::emit_initial_progress(
@@ -365,205 +439,221 @@ impl DownloadManager {
         )
         .await;
 
-        // Build request with Range header for resume
-        let mut request = client.get(url);
-        if downloaded > 0 {
-            request = request.header("Range", format!("bytes={}-", downloaded));
-        }
-
-        let response = match request.send().await {
-            Ok(resp) => {
-                // If server returns 200 instead of 206, restart from beginning
-                if resp.status() == reqwest::StatusCode::OK && downloaded > 0 {
-                    downloaded = 0;
-                }
-                resp
-            }
-            Err(e) => {
-                let err_details = format!("请求失败: {} (文件: {})", e, file_path.display());
-                log::error!(
-                    "Failed to start download: {} for {}",
-                    e,
-                    file_path.display()
-                );
-                Self::emit_error(db, app_handle, &task_id_clone, &err_details, 0, 0).await;
+        'retry_loop: loop {
+            retry_count += 1;
+            if retry_count > max_retries {
+                log::error!("Single download exceeded max retries ({}) for task: {}", max_retries, task_id);
+                let err_details = format!("下载失败: 已重试 {} 次仍失败，请检查网络后重试", max_retries);
+                Self::emit_error_with_type(db, app_handle, &task_id_clone, &err_details, DownloadErrorType::NetworkError, downloaded, 0).await;
                 return;
             }
-        };
 
-        let content_length = response.content_length().unwrap_or(0);
-        let total_size = if downloaded > 0 {
-            downloaded + content_length
-        } else {
-            content_length
-        };
-
-        // Immediately save the actual file size to DB
-        Self::update_db_progress(db, task_id, downloaded, total_size).await;
-
-        // Open file in append mode for resume, or create new
-        let mut file = if downloaded > 0 {
-            match tokio::fs::OpenOptions::new()
-                .append(true)
-                .open(file_path)
-                .await
-            {
-                Ok(f) => f,
-                Err(e) => {
-                    let err_details =
-                        format!("无法打开文件续传: {} (文件: {})", e, file_path.display());
-                    Self::emit_error(
-                        db,
-                        app_handle,
-                        &task_id_clone,
-                        &err_details,
-                        downloaded,
-                        total_size,
-                    )
-                    .await;
-                    return;
-                }
+            if retry_count > 1 {
+                log::info!("Retrying single download (attempt {}/{}) for task: {}", retry_count, max_retries, task_id);
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
             }
-        } else {
-            match tokio::fs::File::create(file_path).await {
-                Ok(f) => f,
-                Err(e) => {
-                    let err_details =
-                        format!("无法创建文件: {} (路径: {})", e, file_path.display());
-                    Self::emit_error(db, app_handle, &task_id_clone, &err_details, 0, 0).await;
-                    return;
-                }
+
+            // Build request with Range header for resume
+            let mut request = client.get(url);
+            if downloaded > 0 {
+                request = request.header("Range", format!("bytes={}-", downloaded));
             }
-        };
 
-        let mut stream = response.bytes_stream();
-        let mut last_instant = std::time::Instant::now();
-        let mut last_downloaded = downloaded;
-        let mut last_db_update = std::time::Instant::now();
-        let mut bytes_this_second: u64 = 0;
-        let mut second_start = std::time::Instant::now();
+            let response = match request.send().await {
+                Ok(resp) => {
+                    // If server returns 200 instead of 206, restart from beginning
+                    if resp.status() == reqwest::StatusCode::OK && downloaded > 0 {
+                        downloaded = 0;
+                    }
+                    resp
+                }
+                Err(e) => {
+                    log::error!("Failed to start download (attempt {}): {} for {}", retry_count, e, file_path.display());
+                    continue 'retry_loop; // 重试而不是直接失败
+                }
+            };
 
-        loop {
-            tokio::select! {
-                chunk = stream.next() => {
-                    match chunk {
-                        Some(Ok(bytes)) => {
-                            // Speed limiting
-                            if speed_limit > 0 {
-                                bytes_this_second += bytes.len() as u64;
-                                if bytes_this_second >= speed_limit {
-                                    let elapsed = second_start.elapsed().as_secs_f64();
-                                    if elapsed < 1.0 {
-                                        let sleep_duration = std::time::Duration::from_secs_f64(1.0 - elapsed);
-                                        tokio::time::sleep(sleep_duration).await;
-                                    }
-                                    bytes_this_second = 0;
-                                    second_start = std::time::Instant::now();
-                                }
-                            }
+            let content_length = response.content_length().unwrap_or(0);
+            let total_size = if downloaded > 0 {
+                downloaded + content_length
+            } else {
+                content_length
+            };
 
-                            if let Err(e) = file.write_all(&bytes).await {
-                                let err_details = format!("写入文件失败: {} (任务: {})", e, task_id);
-                                Self::emit_error(db, app_handle, &task_id_clone, &err_details, downloaded, total_size).await;
-                                return;
-                            }
-                            downloaded += bytes.len() as u64;
+            // Immediately save the actual file size to DB
+            Self::update_db_progress(db, task_id, downloaded, total_size).await;
 
-                            let elapsed = last_instant.elapsed().as_secs_f64();
-                            if elapsed >= 0.5 {
-                                let speed = (downloaded - last_downloaded) as f64 / elapsed;
-                                last_instant = std::time::Instant::now();
-                                last_downloaded = downloaded;
-
-                                let _ = app_handle.emit("download-progress", DownloadProgress {
-                                    task_id: task_id_clone.clone(),
-                                    downloaded,
-                                    total: total_size,
-                                    speed,
-                                    status: "downloading".to_string(),
-                                    error_msg: None,
-                                });
-
-                                // Update DB less frequently (every 2 seconds)
-                                if last_db_update.elapsed().as_secs_f64() >= 2.0 {
-                                    last_db_update = std::time::Instant::now();
-                                    Self::update_db_progress(db, task_id, downloaded, total_size).await;
-                                }
-                            }
-                        }
-                        Some(Err(e)) => {
-                            let err_details = format!("下载流错误: {} (已下载 {} / {})", e, downloaded, total_size);
-                            Self::emit_error(db, app_handle, &task_id_clone, &err_details, downloaded, total_size).await;
-                            return;
-                        }
-                        None => {
-                            // Stream ended — download completed
-                            log::info!("Download completed: {}", task_id);
-
-                            // Flush and close the file before verification
-                            if let Err(e) = file.flush().await {
-                                log::error!("Failed to flush file: {}", e);
-                            }
-                            drop(file);
-
-                            // Get actual file size from disk if Content-Length was unknown
-                            let actual_total = if total_size == 0 {
-                                match tokio::fs::metadata(file_path).await {
-                                    Ok(metadata) => metadata.len(),
-                                    Err(_) => downloaded,
-                                }
-                            } else {
-                                total_size
-                            };
-
-                            // Verify file hash if set
-                            match Self::verify_file_hash(db, task_id, file_path).await {
-                                Ok(()) => {
-                                    let _ = app_handle.emit("download-progress", DownloadProgress {
-                                        task_id: task_id_clone.clone(),
-                                        downloaded: actual_total,
-                                        total: actual_total,
-                                        speed: 0.0,
-                                        status: "completed".to_string(),
-                                        error_msg: None,
-                                    });
-                                    Self::update_db_progress(db, task_id, actual_total, actual_total).await;
-                                    Self::update_db_status(db, task_id, "completed").await;
-                                    Self::update_app_file_size_from_task(db, task_id, actual_total as i64).await;
-                                }
-                                Err(err_details) => {
-                                    Self::emit_error(db, app_handle, &task_id_clone, &err_details, actual_total, actual_total).await;
-                                }
-                            }
-                            return;
-                        }
+            // Open file in append mode for resume, or create new
+            let mut file = if downloaded > 0 {
+                match tokio::fs::OpenOptions::new()
+                    .append(true)
+                    .open(file_path)
+                    .await
+                {
+                    Ok(f) => f,
+                    Err(e) => {
+                        let err_details =
+                            format!("无法打开文件续传: {} (文件: {})", e, file_path.display());
+                        Self::emit_error(
+                            db,
+                            app_handle,
+                            &task_id_clone,
+                            &err_details,
+                            downloaded,
+                            total_size,
+                        )
+                        .await;
+                        return;
                     }
                 }
-                _ = cancel_rx.recv() => {
-                    log::info!("Download cancelled: {}", task_id);
-                    let _ = app_handle.emit("download-progress", DownloadProgress {
-                        task_id: task_id_clone.clone(),
-                        downloaded,
-                        total: total_size,
-                        speed: 0.0,
-                        status: "cancelled".to_string(),
-                        error_msg: None,
-                    });
-                    return;
+            } else {
+                match tokio::fs::File::create(file_path).await {
+                    Ok(f) => f,
+                    Err(e) => {
+                        let err_details =
+                            format!("无法创建文件: {} (路径: {})", e, file_path.display());
+                        Self::emit_error(db, app_handle, &task_id_clone, &err_details, 0, 0).await;
+                        return;
+                    }
                 }
-                _ = pause_rx.recv() => {
-                    log::info!("Download paused: {}", task_id);
-                    Self::update_db_progress(db, task_id, downloaded, total_size).await;
-                    let _ = app_handle.emit("download-progress", DownloadProgress {
-                        task_id: task_id_clone.clone(),
-                        downloaded,
-                        total: total_size,
-                        speed: 0.0,
-                        status: "paused".to_string(),
-                        error_msg: None,
-                    });
-                    Self::update_db_status(db, task_id, "paused").await;
-                    return;
+            };
+
+            let mut stream = response.bytes_stream();
+            let mut last_instant = std::time::Instant::now();
+            let mut last_downloaded = downloaded;
+            let mut last_db_update = std::time::Instant::now();
+            let mut bytes_this_second: u64 = 0;
+            let mut second_start = std::time::Instant::now();
+            loop {
+                tokio::select! {
+                    chunk = stream.next() => {
+                        match chunk {
+                            Some(Ok(bytes)) => {
+                                // Speed limiting
+                                if speed_limit > 0 {
+                                    bytes_this_second += bytes.len() as u64;
+                                    if bytes_this_second >= speed_limit {
+                                        let elapsed = second_start.elapsed().as_secs_f64();
+                                        if elapsed < 1.0 {
+                                            let sleep_duration = std::time::Duration::from_secs_f64(1.0 - elapsed);
+                                            tokio::time::sleep(sleep_duration).await;
+                                        }
+                                        bytes_this_second = 0;
+                                        second_start = std::time::Instant::now();
+                                    }
+                                }
+
+                                if let Err(e) = file.write_all(&bytes).await {
+                                    let err_details = format!("写入文件失败: {} (任务: {})", e, task_id);
+                                    Self::emit_error(db, app_handle, &task_id_clone, &err_details, downloaded, total_size).await;
+                                    return;
+                                }
+                                downloaded += bytes.len() as u64;
+
+                                let elapsed = last_instant.elapsed().as_secs_f64();
+                                if elapsed >= 0.5 {
+                                    let speed = (downloaded - last_downloaded) as f64 / elapsed;
+                                    last_instant = std::time::Instant::now();
+                                    last_downloaded = downloaded;
+
+                                    let _ = app_handle.emit("download-progress", DownloadProgress {
+                                        task_id: task_id_clone.clone(),
+                                        downloaded,
+                                        total: total_size,
+                                        speed,
+                                        status: "downloading".to_string(),
+                                        error_msg: None,
+                                        error_type: None,
+                                    });
+
+                                    // Update DB less frequently (every 2 seconds)
+                                    if last_db_update.elapsed().as_secs_f64() >= 2.0 {
+                                        last_db_update = std::time::Instant::now();
+                                        Self::update_db_progress(db, task_id, downloaded, total_size).await;
+                                    }
+                                }
+                            }
+                            Some(Err(e)) => {
+                                log::error!("Download stream error (attempt {}): {} (task: {})", retry_count, e, task_id);
+                                // 刷新文件以便下次重试时可以追加
+                                if let Err(e) = file.flush().await {
+                                    log::error!("Failed to flush file before retry: {}", e);
+                                }
+                                drop(file);
+                                continue 'retry_loop;
+                            }
+                            None => {
+                                // Stream ended — download completed
+                                log::info!("Download completed: {}", task_id);
+
+                                // Flush and close the file before verification
+                                if let Err(e) = file.flush().await {
+                                    log::error!("Failed to flush file: {}", e);
+                                }
+                                drop(file);
+
+                                // Get actual file size from disk if Content-Length was unknown
+                                let actual_total = if total_size == 0 {
+                                    match tokio::fs::metadata(file_path).await {
+                                        Ok(metadata) => metadata.len(),
+                                        Err(_) => downloaded,
+                                    }
+                                } else {
+                                    total_size
+                                };
+
+                                // Verify file hash if set
+                                match Self::verify_file_hash(db, task_id, file_path).await {
+                                    Ok(()) => {
+                                        let _ = app_handle.emit("download-progress", DownloadProgress {
+                                            task_id: task_id_clone.clone(),
+                                            downloaded: actual_total,
+                                            total: actual_total,
+                                            speed: 0.0,
+                                            status: "completed".to_string(),
+                                            error_msg: None,
+                                            error_type: None,
+                                        });
+                                        Self::update_db_progress(db, task_id, actual_total, actual_total).await;
+                                        Self::update_db_status(db, task_id, "completed").await;
+                                        Self::update_app_file_size_from_task(db, task_id, actual_total as i64).await;
+                                    }
+                                    Err(err_details) => {
+                                        Self::emit_error(db, app_handle, &task_id_clone, &err_details, actual_total, actual_total).await;
+                                    }
+                                }
+                                return;
+                            }
+                        }
+                    }
+                    _ = cancel_rx.recv() => {
+                        log::info!("Download cancelled: {}", task_id);
+                        let _ = app_handle.emit("download-progress", DownloadProgress {
+                            task_id: task_id_clone.clone(),
+                            downloaded,
+                            total: total_size,
+                            speed: 0.0,
+                            status: "cancelled".to_string(),
+                            error_msg: None,
+                            error_type: None,
+                        });
+                        return;
+                    }
+                    _ = pause_rx.recv() => {
+                        log::info!("Download paused: {}", task_id);
+                        Self::update_db_progress(db, task_id, downloaded, total_size).await;
+                        let _ = app_handle.emit("download-progress", DownloadProgress {
+                            task_id: task_id_clone.clone(),
+                            downloaded,
+                            total: total_size,
+                            speed: 0.0,
+                            status: "paused".to_string(),
+                            error_msg: None,
+                            error_type: None,
+                        });
+                        Self::update_db_status(db, task_id, "paused").await;
+                        return;
+                    }
                 }
             }
         }
@@ -817,6 +907,9 @@ impl DownloadManager {
                 if coord_cancelled.load(Ordering::Relaxed) {
                     return;
                 }
+                if coord_paused.load(Ordering::Relaxed) {
+                    return; // 暂停时立即停止 coordinator
+                }
 
                 tokio::time::sleep(std::time::Duration::from_millis(500)).await;
 
@@ -847,6 +940,7 @@ impl DownloadManager {
                             speed,
                             status: status.to_string(),
                             error_msg: None,
+                            error_type: None,
                         },
                     );
 
@@ -892,6 +986,7 @@ impl DownloadManager {
                         speed: 0.0,
                         status: "cancelled".to_string(),
                         error_msg: None,
+                        error_type: None,
                     });
                     return;
                 }
@@ -915,6 +1010,7 @@ impl DownloadManager {
                         speed: 0.0,
                         status: "paused".to_string(),
                         error_msg: None,
+                        error_type: None,
                     });
                     Self::update_db_status(db, &task_id, "paused").await;
                     // Signal workers to stop via flags + abort handles
@@ -946,9 +1042,9 @@ impl DownloadManager {
                                 if current_downloaded > last_downloaded_val {
                                     last_downloaded_val = current_downloaded;
                                     last_progress_time = std::time::Instant::now();
-                                } else if elapsed_since_last_check >= 30 {
+                                } else if elapsed_since_last_check >= 180 {
                                     log::warn!(
-                                        "Segmented download timeout: no progress for 30s (done: {}/{})",
+                                        "Segmented download timeout: no progress for 180s (done: {}/{})",
                                         done_counter.load(Ordering::Relaxed),
                                         num_threads
                                     );
@@ -999,6 +1095,7 @@ impl DownloadManager {
                         speed: 0.0,
                         status: "processing".to_string(),
                         error_msg: None,
+                        error_type: None,
                     });
 
                     // Concatenate part files into final file
@@ -1015,6 +1112,7 @@ impl DownloadManager {
                                 speed: 0.0,
                                 status: "processing".to_string(),
                                 error_msg: None,
+                                error_type: None,
                             });
 
                             match Self::verify_file_hash(db, &task_id, file_path).await {
@@ -1026,6 +1124,7 @@ impl DownloadManager {
                                         speed: 0.0,
                                         status: "completed".to_string(),
                                         error_msg: None,
+                                        error_type: None,
                                     });
                                     Self::update_db_progress(db, &task_id, total_size, total_size).await;
                                     Self::update_db_status(db, &task_id, "completed").await;
@@ -1061,7 +1160,7 @@ impl DownloadManager {
         for i in 0..num_threads {
             let part_path = std::path::PathBuf::from(format!("{}.part.{}", file_path.display(), i));
             if !part_path.exists() {
-                continue;
+                return Err(format!("分段文件 {} 不存在: {}", i, part_path.display()));
             }
 
             let mut part_file = tokio::fs::File::open(&part_path)
@@ -1095,6 +1194,7 @@ impl DownloadManager {
                         speed: 0.0,
                         status: "processing".to_string(),
                         error_msg: None,
+                        error_type: None,
                     },
                 );
             }
@@ -1144,7 +1244,21 @@ impl DownloadManager {
         downloaded: u64,
         total: u64,
     ) {
-        log::error!("Download error: {} (task: {})", error_msg, task_id);
+        let error_type = DownloadErrorType::from_error_message(error_msg);
+        Self::emit_error_with_type(db, app_handle, task_id, error_msg, error_type, downloaded, total).await;
+    }
+
+    /// Emit a failed progress event with explicit error type
+    async fn emit_error_with_type(
+        db: &Arc<Mutex<Database>>,
+        app_handle: &tauri::AppHandle,
+        task_id: &str,
+        error_msg: &str,
+        error_type: DownloadErrorType,
+        downloaded: u64,
+        total: u64,
+    ) {
+        log::error!("Download error [{}]: {} (task: {})", error_type.user_message(), error_msg, task_id);
         Self::update_db_error(db, task_id, error_msg).await;
         let _ = app_handle.emit(
             "download-progress",
@@ -1155,6 +1269,7 @@ impl DownloadManager {
                 speed: 0.0,
                 status: "failed".to_string(),
                 error_msg: Some(error_msg.to_string()),
+                error_type: Some(error_type),
             },
         );
     }
@@ -1250,7 +1365,9 @@ impl DownloadManager {
     }
 
     pub async fn pause_download(&mut self, task_id: &str) -> Result<(), String> {
-        if let Some(active) = self.active_downloads.remove(task_id) {
+        // Use get() instead of remove() to avoid dropping cancel_tx
+        // which would trigger cancel_rx.recv() and cancel the download
+        if let Some(active) = self.active_downloads.get(task_id) {
             let _ = active.pause_tx.send(()).await;
         }
         Ok(())
@@ -1305,6 +1422,7 @@ mod tests {
             speed: 512.0,
             status: "downloading".to_string(),
             error_msg: None,
+            error_type: None,
         };
 
         let serialized = serde_json::to_string(&progress).unwrap();
@@ -1342,6 +1460,7 @@ mod tests {
             speed: 0.0,
             status: "pending".to_string(),
             error_msg: None,
+            error_type: None,
         };
 
         assert_eq!(progress.downloaded, 0);
@@ -1368,6 +1487,7 @@ mod tests {
                 speed: 0.0,
                 status: status.to_string(),
                 error_msg: None,
+                error_type: None,
             };
 
             assert_eq!(progress.status, *status);

@@ -1,4 +1,5 @@
 pub mod models;
+pub mod seed_languages;
 
 use rusqlite::{Connection, Result};
 use std::path::PathBuf;
@@ -37,6 +38,7 @@ impl Database {
 
         let db = Database { conn };
         db.init_tables()?;
+        db.seed_default_languages()?;
         Ok(db)
     }
 

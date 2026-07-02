@@ -230,7 +230,7 @@ mod tests {
         assert_eq!(map.get("show_jump_download_confirm").unwrap(), "true");
         assert_eq!(map.get("show_exit_download_confirm").unwrap(), "true");
         assert_eq!(map.get("server_url").unwrap(), "http://localhost:8080/api");
-        assert_eq!(map.get("use_server_storage").unwrap(), "false");
+        assert_eq!(map.get("use_server_storage").unwrap(), "true");
         assert_eq!(map.len(), 17);
     }
 
