@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -20,15 +19,12 @@ public class CategoryService extends ServiceImpl<CategoryMapper, Category> {
 
     @Transactional
     public void addCategory(Category category) {
-        category.setCreatedAt(LocalDateTime.now());
-        category.setUpdatedAt(LocalDateTime.now());
         save(category);
         log.info("Category added: {}", category.getName());
     }
 
     @Transactional
     public void updateCategory(Category category) {
-        category.setUpdatedAt(LocalDateTime.now());
         updateById(category);
         log.info("Category updated: {}", category.getName());
     }

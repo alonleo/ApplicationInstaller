@@ -8,7 +8,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -33,8 +32,6 @@ public class DownloadTaskService extends ServiceImpl<DownloadTaskMapper, Downloa
 
     @Transactional
     public void addTask(DownloadTask task) {
-        task.setCreatedAt(LocalDateTime.now());
-        task.setUpdatedAt(LocalDateTime.now());
         if (task.getStatus() == null) {
             task.setStatus("pending");
         }
@@ -53,7 +50,6 @@ public class DownloadTaskService extends ServiceImpl<DownloadTaskMapper, Downloa
         DownloadTask task = getById(id);
         if (task != null) {
             task.setStatus(status);
-            task.setUpdatedAt(LocalDateTime.now());
             updateById(task);
         }
     }
@@ -64,7 +60,6 @@ public class DownloadTaskService extends ServiceImpl<DownloadTaskMapper, Downloa
         if (task != null) {
             task.setDownloadedSize(downloadedSize);
             task.setFileSize(fileSize);
-            task.setUpdatedAt(LocalDateTime.now());
             updateById(task);
         }
     }
@@ -75,7 +70,6 @@ public class DownloadTaskService extends ServiceImpl<DownloadTaskMapper, Downloa
         if (task != null) {
             task.setErrorMessage(errorMessage);
             task.setStatus("failed");
-            task.setUpdatedAt(LocalDateTime.now());
             updateById(task);
         }
     }
@@ -98,7 +92,6 @@ public class DownloadTaskService extends ServiceImpl<DownloadTaskMapper, Downloa
         List<String> ids = activeTasks.stream().map(DownloadTask::getId).toList();
         for (DownloadTask task : activeTasks) {
             task.setStatus("paused");
-            task.setUpdatedAt(LocalDateTime.now());
             updateById(task);
         }
         log.info("Paused {} download tasks", ids.size());

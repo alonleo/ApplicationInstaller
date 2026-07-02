@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,6 @@ public class SettingService extends ServiceImpl<SettingMapper, Setting> {
         Setting setting = new Setting();
         setting.setKey(key);
         setting.setValue(value);
-        setting.setUpdatedAt(LocalDateTime.now());
         saveOrUpdate(setting);
         log.info("Setting updated: {} = {}", key, value);
     }
@@ -43,7 +41,11 @@ public class SettingService extends ServiceImpl<SettingMapper, Setting> {
     @Transactional
     public void updateSettings(Map<String, String> settings) {
         for (Map.Entry<String, String> entry : settings.entrySet()) {
-            updateSetting(entry.getKey(), entry.getValue());
+            Setting setting = new Setting();
+            setting.setKey(entry.getKey());
+            setting.setValue(entry.getValue());
+            saveOrUpdate(setting);
         }
+        log.info("Settings updated: {} entries", settings.size());
     }
 }

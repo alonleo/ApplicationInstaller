@@ -45,8 +45,8 @@ CREATE TABLE IF NOT EXISTS download_tasks (
 
 -- 设置表
 CREATE TABLE IF NOT EXISTS settings (
-    key VARCHAR(100) PRIMARY KEY,
-    value TEXT NOT NULL,
+    setting_key VARCHAR(100) PRIMARY KEY,
+    setting_value TEXT NOT NULL,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -113,7 +113,7 @@ CREATE INDEX IF NOT EXISTS idx_installations_status ON installations(status);
 CREATE INDEX IF NOT EXISTS idx_installations_task_id ON installations(task_id);
 
 -- 插入默认设置
-INSERT INTO settings (key, value) VALUES
+INSERT INTO settings (setting_key, setting_value) VALUES
     ('download_dir', ''),
     ('install_dir', ''),
     ('max_concurrent_downloads', '3'),
@@ -128,8 +128,10 @@ INSERT INTO settings (key, value) VALUES
     ('name_exclusion_case_sensitive', 'false'),
     ('name_remove_spaces', 'false'),
     ('show_jump_download_confirm', 'true'),
-    ('show_exit_download_confirm', 'true')
-ON CONFLICT (key) DO NOTHING;
+    ('show_exit_download_confirm', 'true'),
+    ('server_url', 'http://localhost:8080/api'),
+    ('use_server_storage', 'true')
+ON CONFLICT (setting_key) DO NOTHING;
 
 -- 插入默认分类
 INSERT INTO categories (id, name, description, color) VALUES

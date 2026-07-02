@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -23,10 +26,18 @@ public class InstallationService extends ServiceImpl<InstallationMapper, Install
         return getOne(new LambdaQueryWrapper<Installation>().eq(Installation::getTaskId, taskId));
     }
 
+    public Map<String, Installation> getByTaskIds(Set<String> taskIds) {
+        if (taskIds == null || taskIds.isEmpty()) {
+            return java.util.Collections.emptyMap();
+        }
+        List<Installation> installations = list(new LambdaQueryWrapper<Installation>()
+                .in(Installation::getTaskId, taskIds));
+        return installations.stream()
+                .collect(Collectors.toMap(Installation::getTaskId, i -> i, (a, b) -> a));
+    }
+
     @Transactional
     public void addInstallation(Installation installation) {
-        installation.setCreatedAt(LocalDateTime.now());
-        installation.setUpdatedAt(LocalDateTime.now());
         if (installation.getStatus() == null) {
             installation.setStatus("pending");
         }
@@ -39,7 +50,6 @@ public class InstallationService extends ServiceImpl<InstallationMapper, Install
         Installation installation = getById(id);
         if (installation != null) {
             installation.setStatus(status);
-            installation.setUpdatedAt(LocalDateTime.now());
             if ("completed".equals(status)) {
                 installation.setInstalledAt(LocalDateTime.now());
             }

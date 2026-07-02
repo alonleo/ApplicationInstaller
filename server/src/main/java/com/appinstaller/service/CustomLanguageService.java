@@ -7,7 +7,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 @Slf4j
@@ -24,8 +23,6 @@ public class CustomLanguageService extends ServiceImpl<CustomLanguageMapper, Cus
 
     @Transactional
     public void saveLanguage(CustomLanguage language) {
-        language.setCreatedAt(LocalDateTime.now());
-        language.setUpdatedAt(LocalDateTime.now());
         saveOrUpdate(language);
         log.info("Language saved: {} ({})", language.getName(), language.getCode());
     }

@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDateTime;
 import java.util.*;
 
 @RestController
@@ -30,15 +29,12 @@ public class DownloadController {
     @PostMapping("/start")
     public ResponseEntity<DownloadTask> startDownload(@RequestBody StartDownloadRequest request) {
         DownloadTask task = new DownloadTask();
-        task.setId(UUID.randomUUID().toString());
         task.setAppId(request.getAppId());
         task.setUrl(request.getUrl());
         task.setFileName(request.getFileName());
-        task.setFileSize(0L);
+        task.setFileSize(request.getFileSize() != null ? request.getFileSize() : 0L);
         task.setDownloadedSize(0L);
         task.setStatus("pending");
-        task.setCreatedAt(LocalDateTime.now());
-        task.setUpdatedAt(LocalDateTime.now());
 
         downloadTaskService.addTask(task);
         logService.addLog("INFO", "Download started: " + task.getFileName(), "download");
@@ -80,10 +76,14 @@ public class DownloadController {
     @GetMapping("/pending-apps")
     public ResponseEntity<List<Map<String, Object>>> getPendingInstallableApps() {
         List<DownloadTask> completedTasks = downloadTaskService.getTasksByStatus("completed");
-        List<Map<String, Object>> result = new ArrayList<>();
 
+        // Batch fetch all installations for completed tasks to avoid N+1 query
+        Set<String> taskIds = completedTasks.stream().map(DownloadTask::getId).collect(java.util.stream.Collectors.toSet());
+        Map<String, Installation> installationMap = installationService.getByTaskIds(taskIds);
+
+        List<Map<String, Object>> result = new ArrayList<>();
         for (DownloadTask task : completedTasks) {
-            Installation installation = installationService.getByTaskId(task.getId());
+            Installation installation = installationMap.get(task.getId());
             if (installation == null || !"completed".equals(installation.getStatus())) {
                 Map<String, Object> item = new HashMap<>();
                 item.put("taskId", task.getId());
@@ -102,14 +102,11 @@ public class DownloadController {
     @PostMapping("/install")
     public ResponseEntity<Void> installApp(@RequestBody InstallRequest request) {
         Installation installation = new Installation();
-        installation.setId(UUID.randomUUID().toString());
         installation.setTaskId(request.getTaskId());
         installation.setAppId(request.getAppId());
         installation.setAppName(request.getAppName());
         installation.setFileName(request.getFileName());
         installation.setStatus("pending");
-        installation.setCreatedAt(LocalDateTime.now());
-        installation.setUpdatedAt(LocalDateTime.now());
 
         installationService.addInstallation(installation);
         logService.addLog("INFO", "Installation started: " + request.getAppName(), "install");
@@ -134,6 +131,7 @@ public class DownloadController {
         private String appId;
         private String url;
         private String fileName;
+        private Long fileSize;
     }
 
     @Data

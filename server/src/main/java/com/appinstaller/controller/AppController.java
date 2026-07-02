@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 @RestController
@@ -42,17 +43,19 @@ public class AppController {
 
     @PutMapping
     public ResponseEntity<Void> updateApp(@RequestBody App app) {
-        appService.updateApp(app);
+        if (!appService.updateApp(app)) {
+            return ResponseEntity.notFound().build();
+        }
         logService.addLog("INFO", "App updated: " + app.getName() + " (v" + app.getVersion() + ")", "app");
         return ResponseEntity.ok().build();
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteApp(@PathVariable String id) {
-        App app = appService.getAppById(id);
-        String appName = app != null ? app.getName() : "Unknown";
-        appService.deleteApp(id);
-        logService.addLog("INFO", "App deleted: " + appName + " (" + id + ")", "app");
+        if (!appService.deleteApp(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        logService.addLog("INFO", "App deleted: " + id, "app");
         return ResponseEntity.ok().build();
     }
 
@@ -67,7 +70,7 @@ public class AppController {
 
         Map<String, Object> result = new HashMap<>();
         result.put("version", "1.0.0");
-        result.put("exportedAt", LocalDateTime.now().toString());
+        result.put("exportedAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
         result.put("apps", apps);
 
         logService.addLog("INFO", "Apps exported: " + apps.size() + " apps", "app");
@@ -76,13 +79,18 @@ public class AppController {
 
     @PostMapping("/import")
     public ResponseEntity<ImportResult> importApps(@RequestBody ImportRequest request) {
+        if (request.getApps() == null || request.getApps().isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+
         int imported = 0;
         int updated = 0;
+        int skipped = 0;
 
         for (App app : request.getApps()) {
-            // 首字母大写
-            if (app.getName() != null && !app.getName().isEmpty()) {
-                app.setName(app.getName().substring(0, 1).toUpperCase() + app.getName().substring(1));
+            if (app.getName() == null || app.getName().isEmpty()) {
+                skipped++;
+                continue;
             }
 
             App existing = appService.getAppByName(app.getName());
@@ -97,9 +105,9 @@ public class AppController {
         }
 
         logService.addLog("INFO",
-                String.format("Apps imported: %d new, %d updated", imported, updated), "app");
+                String.format("Apps imported: %d new, %d updated, %d skipped", imported, updated, skipped), "app");
 
-        return ResponseEntity.ok(new ImportResult(imported, updated, 0));
+        return ResponseEntity.ok(new ImportResult(imported, updated, skipped));
     }
 
     @Data

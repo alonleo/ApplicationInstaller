@@ -33,7 +33,12 @@ public class AppService extends ServiceImpl<AppMapper, App> {
      * 根据名称获取应用
      */
     public App getAppByName(String name) {
-        return baseMapper.selectByName(name);
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        return getOne(new LambdaQueryWrapper<App>()
+                .apply("LOWER(name) = LOWER({0})", name)
+                .last("LIMIT 1"));
     }
 
     /**
@@ -41,16 +46,12 @@ public class AppService extends ServiceImpl<AppMapper, App> {
      */
     @Transactional
     public void addApp(App app) {
-        // 首字母大写
         if (app.getName() != null && !app.getName().isEmpty()) {
             app.setName(capitalize(app.getName()));
         }
-        // 处理文件哈希
         if (app.getFileHash() != null) {
             app.setFileHash(stripHashPrefix(app.getFileHash()));
         }
-        app.setCreatedAt(LocalDateTime.now());
-        app.setUpdatedAt(LocalDateTime.now());
         save(app);
         log.info("App added: {} (v{})", app.getName(), app.getVersion());
     }
@@ -59,27 +60,33 @@ public class AppService extends ServiceImpl<AppMapper, App> {
      * 更新应用
      */
     @Transactional
-    public void updateApp(App app) {
+    public boolean updateApp(App app) {
+        if (app.getId() == null || getById(app.getId()) == null) {
+            return false;
+        }
         if (app.getName() != null && !app.getName().isEmpty()) {
             app.setName(capitalize(app.getName()));
         }
         if (app.getFileHash() != null) {
             app.setFileHash(stripHashPrefix(app.getFileHash()));
         }
-        app.setUpdatedAt(LocalDateTime.now());
-        updateById(app);
+        boolean result = updateById(app);
         log.info("App updated: {} (v{})", app.getName(), app.getVersion());
+        return result;
     }
 
     /**
      * 删除应用
      */
     @Transactional
-    public void deleteApp(String id) {
+    public boolean deleteApp(String id) {
         App app = getById(id);
-        String appName = app != null ? app.getName() : "Unknown";
+        if (app == null) {
+            return false;
+        }
         removeById(id);
-        log.info("App deleted: {} ({})", appName, id);
+        log.info("App deleted: {} ({})", app.getName(), id);
+        return true;
     }
 
     /**

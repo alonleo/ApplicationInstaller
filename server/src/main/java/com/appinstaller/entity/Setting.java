@@ -10,8 +10,10 @@ import java.time.LocalDateTime;
 public class Setting {
 
     @TableId(type = IdType.INPUT)
+    @TableField("setting_key")
     private String key;
 
+    @TableField("setting_value")
     private String value;
 
     @TableField(fill = FieldFill.INSERT_UPDATE)
