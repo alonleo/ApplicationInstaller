@@ -236,10 +236,8 @@ const screenWidth = ref(window.screen?.availWidth || 1920);
 const screenHeight = ref(window.screen?.availHeight || 1080);
 
 let initialLoadComplete = false;
-const testingConnection = ref(false);
-const connectionStatus = ref<boolean | null>(null);
 
-function debounce<T extends (...args: unknown[]) => void>(fn: T, delay: number) {
+function debounce<T extends (...args: any[]) => any>(fn: T, delay: number) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   return (...args: Parameters<T>) => {
     if (timer) clearTimeout(timer);

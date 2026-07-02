@@ -30,15 +30,21 @@ class DataService {
       const serverUrl = (settings.server_url as string) || "http://localhost:8080/api";
       const useServer = settings.use_server_storage !== false;
 
+      // Update config synchronously (fast)
       await apiClient.updateConfig({ baseUrl: serverUrl });
 
+      // Start network monitoring first (non-blocking)
+      this.startNetworkMonitoring();
+
+      // Fire-and-forget network check and sync (non-blocking)
+      // This allows UI to render immediately while sync happens in background
       if (useServer) {
-        await this.checkNetworkAndSync();
+        this.checkNetworkAndSync().catch((e) => {
+          console.warn("Background network check failed:", e);
+        });
       } else {
         this.storageMode = "local";
       }
-
-      this.startNetworkMonitoring();
     } catch {
       this.storageMode = "local";
     }
@@ -335,7 +341,7 @@ class DataService {
     return invoke("get_installed_apps");
   }
 
-  async installApp(params: unknown) {
+  async installApp(params: Record<string, unknown>) {
     return invoke("install_app", params);
   }
 

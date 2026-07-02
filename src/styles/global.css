@@ -12,7 +12,6 @@ body,
 }
 
 html {
-    border-radius: 10px;
     overflow: hidden;
 }
 
@@ -32,7 +31,6 @@ body {
     overflow: hidden;
     background-color: var(--app-bg);
     color: var(--app-text-primary);
-    border-radius: 10px;
 }
 
 /* Utility classes */

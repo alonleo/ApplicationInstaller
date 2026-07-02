@@ -76,7 +76,7 @@ const toastStore = useToastStore();
 const route = useRoute();
 
 const moduleIcon = computed(() => {
-  const iconMap = {
+  const iconMap: Record<string, any> = {
     Home: HomeFilled,
     Operations: Top,
     DataManage: Collection,
@@ -87,14 +87,16 @@ const moduleIcon = computed(() => {
 });
 
 const moduleName = computed(() => {
-  const moduleKey = {
+  const moduleKeyMap: Record<string, string> = {
     Home: "titleBar.home",
     Operations: "titleBar.downloads",
     DataManage: "titleBar.dataManage",
     Logs: "titleBar.logs",
     Settings: "titleBar.settings",
-  }[route.name as string] || "titleBar.default";
-  return themeStore.t(moduleKey);
+  };
+  const key = moduleKeyMap[route.name as string];
+  if (key) return themeStore.t(key);
+  return themeStore.t("titleBar.default");
 });
 
 const isTauri = ref(false);

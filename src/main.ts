@@ -1,4 +1,4 @@
-import { createApp, type ComponentPublicInstance } from "vue";
+import { createApp, nextTick, type ComponentPublicInstance } from "vue";
 import { createPinia } from "pinia";
 import "./styles/tokens.css";
 import "./styles/global.css";
@@ -39,12 +39,27 @@ app.config.errorHandler = (
   console.error("[Global Error]", err, info);
 };
 
-// Apply saved theme before mounting (prevents flash of wrong theme)
-(async () => {
-  try {
-    await themeStore.initTheme();
-  } catch (e) {
-    console.error("Failed to initialize theme:", e);
+// Phase 1: Apply default theme/locale synchronously so the first paint has correct styling
+themeStore.applyDefaults();
+
+// Mount app immediately — UI skeleton renders with default theme
+app.mount("#app");
+
+// Phase 2: Load saved settings and custom languages asynchronously (non-blocking)
+themeStore.initTheme().catch((e) => {
+  console.error("Failed to initialize theme:", e);
+});
+
+// Show the Tauri window after Vue has rendered the first frame
+async function showWindow() {
+  if (window.__TAURI_INTERNALS__) {
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().show();
+    } catch (e) {
+      console.warn("[Init] Failed to show window:", e);
+    }
   }
-  app.mount("#app");
-})();
+}
+
+showWindow();

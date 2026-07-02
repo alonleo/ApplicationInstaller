@@ -21,9 +21,8 @@ import { dataService } from "./utils/dataService";
 
 const themeStore = useThemeStore();
 
-onMounted(async () => {
-  await themeStore.initTheme();
-  await dataService.init();
+onMounted(() => {
+  dataService.init().catch(console.error);
 });
 
 onUnmounted(() => {
@@ -38,7 +37,6 @@ onUnmounted(() => {
   background-color: var(--app-bg);
   color: var(--app-text-primary);
   position: relative;
-  border-radius: 10px;
 }
 
 .main-content {

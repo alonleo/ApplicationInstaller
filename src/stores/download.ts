@@ -4,6 +4,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { useToastStore } from "./toast";
 import { useThemeStore } from "./theme";
 
+export type DownloadErrorType =
+  | "network_error"
+  | "http_error"
+  | "file_error"
+  | "stream_error"
+  | "hash_mismatch"
+  | "timeout"
+  | "segment_failed"
+  | "merge_failed"
+  | "unknown";
+
 export interface DownloadTask {
   id: string;
   app_id: string;
@@ -14,6 +25,7 @@ export interface DownloadTask {
   status: string;
   error_msg?: string;
   error_message?: string;
+  error_type?: DownloadErrorType;
   speed?: number;
   created_at: string;
   updated_at: string;
@@ -59,6 +71,7 @@ interface ProgressEvent {
   status: string;
   speed?: number;
   error_msg?: string;
+  error_type?: DownloadErrorType;
 }
 
 /**
@@ -70,6 +83,33 @@ function normalizeTask(task: DownloadTask): DownloadTask {
     task.error_msg = task.error_message;
   }
   return task;
+}
+
+/**
+ * Get user-friendly error message based on error type
+ */
+export function getErrorTypeMessage(errorType?: DownloadErrorType): string {
+  switch (errorType) {
+    case "network_error":
+      return "网络连接失败，请检查网络设置后重试";
+    case "http_error":
+      return "服务器响应错误，请稍后重试或更换下载源";
+    case "file_error":
+      return "文件保存失败，请检查磁盘空间和写入权限";
+    case "stream_error":
+      return "下载连接中断，请检查网络稳定性后重试";
+    case "hash_mismatch":
+      return "文件校验失败，下载的文件可能已损坏，请重新下载";
+    case "timeout":
+      return "下载超时，请检查网络连接后重试";
+    case "segment_failed":
+      return "部分分片下载失败，请重试或更换下载源";
+    case "merge_failed":
+      return "文件合并失败，请重新下载";
+    case "unknown":
+    default:
+      return "下载遇到未知错误，请重试";
+  }
 }
 
 export const useDownloadStore = defineStore("download", () => {
@@ -100,8 +140,8 @@ export const useDownloadStore = defineStore("download", () => {
         unlisten = await listen<ProgressEvent>("download-progress", (event) => {
           const progress = event.payload;
 
-          // Skip throttle for completed/failed events so we never miss the final state
-          if (progress.status === "completed" || progress.status === "failed") {
+          // Skip throttle for final state events so we never miss them
+          if (["completed", "failed", "paused", "cancelled"].includes(progress.status)) {
             return applyProgressUpdate(progress);
           }
 
@@ -138,7 +178,7 @@ export const useDownloadStore = defineStore("download", () => {
   }
 
   /** Status values that are considered "final" — never downgrade from these. */
-  const FINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
+  const FINAL_STATUSES = new Set(["completed", "failed", "cancelled", "paused"]);
 
   function applyProgressUpdate(progress: ProgressEvent) {
     const index = tasks.value.findIndex((t) => t.id === progress.task_id);
@@ -161,7 +201,8 @@ export const useDownloadStore = defineStore("download", () => {
         current.file_size !== newTotal ||
         current.status !== progress.status ||
         current.speed !== newSpeed ||
-        !!progress.error_msg;
+        !!progress.error_msg ||
+        !!progress.error_type;
       if (!hasChanged) {
         return;
       }
@@ -172,6 +213,9 @@ export const useDownloadStore = defineStore("download", () => {
       current.speed = newSpeed;
       if (progress.error_msg) {
         current.error_msg = progress.error_msg;
+      }
+      if (progress.error_type) {
+        current.error_type = progress.error_type;
       }
 
       // Show toast notification when a task completes or fails
@@ -191,8 +235,10 @@ export const useDownloadStore = defineStore("download", () => {
         try {
           const toastStore = useToastStore();
           const themeStore = useThemeStore();
-          const errMsg =
-            progress.error_msg || current.error_msg || "Unknown error";
+          const errorType = progress.error_type || current.error_type;
+          const errMsg = errorType
+            ? getErrorTypeMessage(errorType)
+            : progress.error_msg || current.error_msg || "Unknown error";
           toastStore.error(
             themeStore.t("download.failedToast", {
               name: current.file_name || "Unknown",
@@ -333,6 +379,14 @@ export const useDownloadStore = defineStore("download", () => {
     tasks.value = tasks.value.filter((t) => t.id !== taskId);
   }
 
+  /**
+   * Remove a task from the local list without cancelling the download.
+   * Used for completed/failed/cancelled tasks to clean up the UI.
+   */
+  function removeTask(taskId: string) {
+    tasks.value = tasks.value.filter((t) => t.id !== taskId);
+  }
+
   // ===================================================================
   // Install methods
   // ===================================================================
@@ -459,6 +513,7 @@ export const useDownloadStore = defineStore("download", () => {
     pauseDownload,
     resumeDownload,
     cancelDownload,
+    removeTask,
 
     // Install state
     pendingApps,

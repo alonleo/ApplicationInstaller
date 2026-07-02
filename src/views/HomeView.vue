@@ -155,6 +155,7 @@
                 @click="downloadStore.pauseDownload(task.id)"
                 :icon="VideoPause"
                 circle
+                :title="themeStore.t('downloadItem.pause')"
               />
               <el-button
                 v-if="task.status === 'paused'"
@@ -163,6 +164,7 @@
                 @click="downloadStore.resumeDownload(task.id)"
                 :icon="VideoPlay"
                 circle
+                :title="themeStore.t('downloadItem.resume')"
               />
               <el-button
                 v-if="task.status === 'failed'"
@@ -171,13 +173,26 @@
                 @click="downloadStore.resumeDownload(task.id)"
                 :icon="Refresh"
                 circle
+                :title="themeStore.t('downloadItem.retry')"
               />
               <el-button
+                v-if="task.status !== 'downloading' && task.status !== 'paused'"
                 size="small"
                 type="danger"
                 @click="handleCancelTask(task.id)"
+                :icon="Delete"
+                circle
+                :title="themeStore.t('downloadItem.cancel')"
+              />
+              <el-button
+                size="small"
+                type="info"
+                plain
+                @click="handleRemoveTask(task.id)"
                 :icon="Close"
                 circle
+                :title="themeStore.t('downloadItem.remove')"
+                class="remove-btn"
               />
             </div>
           </div>
@@ -212,6 +227,7 @@ import {
   VideoPlay,
   Refresh,
   Close,
+  Delete,
   Search,
   Box,
   Loading,
@@ -338,6 +354,10 @@ async function handleCancelTask(taskId: string) {
       typeof e === "string" ? e : e?.message || String(e);
     toastStore.error(msg || themeStore.t("download.deleteFailed"));
   }
+}
+
+function handleRemoveTask(taskId: string) {
+  downloadStore.removeTask(taskId);
 }
 
 function handleToggleSelect(appId) {
@@ -556,5 +576,14 @@ async function executeSingleDownload(app) {
   display: flex;
   gap: 4px;
   justify-content: flex-end;
+}
+
+.remove-btn {
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.remove-btn:hover {
+  opacity: 1;
 }
 </style>
